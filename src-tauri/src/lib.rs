@@ -8,6 +8,7 @@ mod curl;
 mod error;
 mod history;
 mod http;
+mod import;
 mod ipc;
 mod mcp;
 mod menu;
@@ -29,6 +30,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::send_request,
         ipc::cancel_send,
         ipc::import_curl,
+        ipc::import_postman,
         ipc::export_curl,
         ipc::open_default_workspace,
         ipc::open_workspace,

@@ -140,6 +140,14 @@ pub fn import_curl(command: String) -> AppResult<HttpRequest> {
     curl::parse(&command)
 }
 
+/// Import a Postman v2.x collection file into the workspace: a folder of
+/// request files (collection order pinned) plus a vault from its variables.
+#[tauri::command]
+#[specta::specta]
+pub fn import_postman(root: String, path: String) -> AppResult<crate::import::postman::ImportReport> {
+    crate::import::postman::import(&PathBuf::from(root), &PathBuf::from(path))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn export_curl(request: HttpRequest) -> String {

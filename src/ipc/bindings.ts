@@ -32,6 +32,18 @@ async importCurl(command: string) : Promise<Result<HttpRequest, AppError>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Import a Postman v2.x collection file into the workspace: a folder of
+ * request files (collection order pinned) plus a vault from its variables.
+ */
+async importPostman(root: string, path: string) : Promise<Result<ImportReport, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("import_postman", { root, path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async exportCurl(request: HttpRequest) : Promise<string> {
     return await TAURI_INVOKE("export_curl", { request });
 },
@@ -778,6 +790,14 @@ export type HttpResponse = { status: number; statusText: string; httpVersion: st
  * Total decoded body size in bytes.
  */
 sizeBytes: number; truncated: boolean; finalUrl: string; redirected: boolean; timing: Timing }
+/**
+ * What an import did — the toast copy is built from this.
+ */
+export type ImportReport = { requests: number; folders: number; 
+/**
+ * Settled name of the vault created from collection variables, if any.
+ */
+vault: string | null; warnings: string[] }
 /**
  * One argument bound on a `subroutine` step: the referenced routine's input
  * `name` receives `value`, a template interpolated in the caller's context.

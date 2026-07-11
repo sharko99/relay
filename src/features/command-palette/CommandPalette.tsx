@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { methodColor } from '@/design-system/MethodBadge';
 import { autoNameRequest } from '@/features/requests/autoName';
+import { importPostmanFlow } from '@/features/requests/importPostman';
 import { pickWorkspace, switchWorkspace } from '@/features/shell/session';
 import type { RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
@@ -158,6 +159,12 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         label: 'New Workspace…',
         group: 'Action',
         run: () => void pickWorkspace('new'),
+      },
+      {
+        id: 'import-postman',
+        label: 'Import Postman collection…',
+        group: 'Action',
+        run: () => void importPostmanFlow(),
       },
       {
         id: 'theme',
