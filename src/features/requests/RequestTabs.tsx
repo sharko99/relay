@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { cn } from '@/design-system/cn';
-import type { HttpRequest, KeyValue } from '@/ipc';
+import { CheckIcon } from '@/design-system/icons';
+import type { HttpRequest, KeyValue, RequestOptions } from '@/ipc';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { urlWithParams } from './urlParams';
 
-type Tab = 'params' | 'headers' | 'body' | 'auth';
+type Tab = 'params' | 'headers' | 'body' | 'auth' | 'options';
 
 export function RequestTabs({
   requestId,
@@ -24,6 +25,13 @@ export function RequestTabs({
   const paramCount = request.query.filter((q) => q.name).length;
   const headerCount = request.headers.filter((h) => h.name).length;
   const hasBody = request.body.type !== 'none';
+  const o = request.options;
+  const tunedOptions =
+    o.timeoutMs !== 30_000 ||
+    !o.followRedirects ||
+    o.maxRedirects !== 10 ||
+    !o.verifyTls ||
+    !(o.useCookies ?? true);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -39,6 +47,9 @@ export function RequestTabs({
         </TabButton>
         <TabButton active={tab === 'auth'} onClick={() => setTab('auth')}>
           Auth
+        </TabButton>
+        <TabButton active={tab === 'options'} onClick={() => setTab('options')} dot={tunedOptions}>
+          Options
         </TabButton>
       </div>
 
@@ -74,6 +85,7 @@ export function RequestTabs({
           />
         )}
         {tab === 'auth' && <AuthEditor request={request} onChange={onChange} />}
+        {tab === 'options' && <OptionsEditor request={request} onChange={onChange} />}
       </div>
     </div>
   );
@@ -108,6 +120,125 @@ function TabButton({
       </span>
       {active && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
     </button>
+  );
+}
+
+// ── Options ───────────────────────────────────────────────────────────────
+
+function OptionsEditor({
+  request,
+  onChange,
+}: {
+  request: HttpRequest;
+  onChange: (request: HttpRequest) => void;
+}) {
+  const options = request.options;
+  const patch = (next: Partial<RequestOptions>) =>
+    onChange({ ...request, options: { ...options, ...next } });
+
+  return (
+    <div className="flex max-w-sm flex-col gap-1 px-3 py-3">
+      <OptionRow label="Timeout (ms)">
+        <NumberField
+          value={options.timeoutMs}
+          placeholder="none"
+          onChange={(timeoutMs) => patch({ timeoutMs })}
+        />
+      </OptionRow>
+      <OptionRow label="Follow redirects">
+        <Toggle
+          value={options.followRedirects}
+          onChange={(followRedirects) => patch({ followRedirects })}
+        />
+      </OptionRow>
+      <OptionRow label="Max redirects" dimmed={!options.followRedirects}>
+        <NumberField
+          value={options.maxRedirects}
+          placeholder="10"
+          disabled={!options.followRedirects}
+          onChange={(maxRedirects) => patch({ maxRedirects })}
+        />
+      </OptionRow>
+      <OptionRow label="Verify TLS">
+        <Toggle value={options.verifyTls} onChange={(verifyTls) => patch({ verifyTls })} />
+      </OptionRow>
+      <OptionRow label="Cookies">
+        <Toggle
+          value={options.useCookies ?? true}
+          onChange={(useCookies) => patch({ useCookies })}
+        />
+      </OptionRow>
+    </div>
+  );
+}
+
+function OptionRow({
+  label,
+  dimmed,
+  children,
+}: {
+  label: string;
+  dimmed?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex h-8 items-center justify-between transition-opacity',
+        dimmed && 'opacity-50',
+      )}
+    >
+      <span className="text-xs text-fg">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={value}
+      onClick={() => onChange(!value)}
+      className={cn(
+        'flex size-[18px] items-center justify-center rounded-[5px] border transition-colors',
+        value
+          ? 'border-accent bg-accent text-accent-fg'
+          : 'border-border-strong bg-surface hover:border-accent/50',
+      )}
+    >
+      {value && <CheckIcon size={11} weight="bold" aria-hidden />}
+    </button>
+  );
+}
+
+function NumberField({
+  value,
+  placeholder,
+  disabled,
+  onChange,
+}: {
+  value: number | null;
+  placeholder: string;
+  disabled?: boolean;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <input
+      value={value ?? ''}
+      disabled={disabled}
+      inputMode="numeric"
+      spellCheck={false}
+      placeholder={placeholder}
+      onChange={(e) => {
+        const text = e.target.value.trim();
+        if (text === '') return onChange(null);
+        const n = Number(text);
+        if (Number.isInteger(n) && n >= 0) onChange(n);
+      }}
+      className="w-24 rounded-control border border-border bg-surface-2 px-2 py-1 text-right font-mono text-[12px] text-fg placeholder:text-subtle focus-visible:border-accent disabled:opacity-50"
+    />
   );
 }
 
