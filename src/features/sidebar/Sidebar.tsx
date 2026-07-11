@@ -24,6 +24,7 @@ import {
   setRoutineTreeSelection,
   setTreeSelection,
 } from '@/stores/selection';
+import { useSends } from '@/stores/sends';
 import { useWorkspace } from '@/stores/workspace';
 import {
   copySelectedNode,
@@ -840,6 +841,7 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
       ) : (
         <span className="truncate">{node.name}</span>
       )}
+      {node.kind === 'request' && <RowSendingDot id={node.id} />}
     </button>
   );
 
@@ -869,6 +871,13 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
   return row(<MethodBadge method={node.method} className="w-10 shrink-0 text-left" />, () => {
     void selectRequest(node.path); // closes any open routine (focus handoff)
   });
+}
+
+/** Accent pulse on a request row while its send is in flight. */
+function RowSendingDot({ id }: { id: string }) {
+  const sending = useSends((s) => !!s.byId[id]?.sending);
+  if (!sending) return null;
+  return <span className="ml-auto size-1.5 shrink-0 animate-pulse rounded-full bg-accent" />;
 }
 
 function FolderPlusIcon() {

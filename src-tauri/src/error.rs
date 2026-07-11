@@ -23,6 +23,10 @@ pub enum AppError {
 
     #[error("mcp error: {0}")]
     Mcp(String),
+
+    /// The user stopped an in-flight send — a state, not a failure.
+    #[error("cancelled: {0}")]
+    Cancelled(String),
 }
 
 impl From<reqwest::Error> for AppError {

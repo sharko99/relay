@@ -80,12 +80,14 @@ export function ResponsePane({
   response,
   error,
   sending,
+  stopped,
   requestId,
   onRestore,
 }: {
   response: HttpResponse | null;
   error: string | null;
   sending: boolean;
+  stopped: boolean;
   requestId: string;
   onRestore: (request: HttpRequest) => void;
 }) {
@@ -95,6 +97,7 @@ export function ResponsePane({
   // A new live response (or switching request) drops back to "latest".
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on live change
   useEffect(() => setViewed(null), [response, requestId]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on request switch
   useEffect(() => setTab('body'), [requestId]);
 
   const shown = viewed?.response ?? response;
@@ -182,7 +185,8 @@ export function ResponsePane({
               <p className="font-mono text-xs text-status-server-error">{error}</p>
             </div>
           )}
-          {!sending && !error && !shown && (
+          {!sending && !error && !shown && stopped && <Centered>Stopped.</Centered>}
+          {!sending && !error && !shown && !stopped && (
             <Centered>
               Press <Kbd>⌘↵</Kbd> to send
             </Centered>

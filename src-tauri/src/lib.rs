@@ -27,6 +27,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
         ipc::app_info,
         ipc::send_request,
+        ipc::cancel_send,
         ipc::import_curl,
         ipc::export_curl,
         ipc::open_default_workspace,
@@ -122,6 +123,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpState::default())
         .manage(ipc::RunControl::default())
+        .manage(ipc::SendControl::default())
         .manage(ipc::PendingInput::default())
         .manage(watch::WatcherState::default())
         .manage(webhook::WebhookState::default())

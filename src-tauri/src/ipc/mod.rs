@@ -80,9 +80,20 @@ pub fn app_info() -> AppInfo {
     }
 }
 
+/// Cancel handles for in-flight sends, keyed by request id — sends from
+/// different requests run concurrently and stop independently. The token
+/// keeps a finished send from sweeping away a successor under the same id.
+#[derive(Default)]
+pub struct SendControl {
+    seq: std::sync::atomic::AtomicU64,
+    live: std::sync::Mutex<HashMap<String, (u64, tokio::sync::watch::Sender<bool>)>>,
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_request(
+    control: tauri::State<'_, SendControl>,
+    send_id: String,
     request: HttpRequest,
     env: Option<EnvRef>,
 ) -> AppResult<HttpResponse> {
@@ -95,7 +106,30 @@ pub async fn send_request(
         }
         None => request,
     };
-    http::send(request).await
+
+    let token = control.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    // A rare same-id resend supersedes (and stops) the previous send.
+    if let Some((_, old)) = control.live.lock().unwrap().insert(send_id.clone(), (token, tx)) {
+        let _ = old.send(true);
+    }
+    let result = http::engine::send_with_cancel(request, rx).await;
+    {
+        let mut live = control.live.lock().unwrap();
+        if live.get(&send_id).is_some_and(|(t, _)| *t == token) {
+            live.remove(&send_id);
+        }
+    }
+    result
+}
+
+/// Stop the in-flight send for this request id, if any.
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_send(control: tauri::State<'_, SendControl>, send_id: String) {
+    if let Some((_, tx)) = control.live.lock().unwrap().remove(&send_id) {
+        let _ = tx.send(true);
+    }
 }
 
 // ── curl ─────────────────────────────────────────────────────────────────────

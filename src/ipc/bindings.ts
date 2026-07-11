@@ -10,13 +10,19 @@ export const commands = {
 async appInfo() : Promise<AppInfo> {
     return await TAURI_INVOKE("app_info");
 },
-async sendRequest(request: HttpRequest, env: EnvRef | null) : Promise<Result<HttpResponse, AppError>> {
+async sendRequest(sendId: string, request: HttpRequest, env: EnvRef | null) : Promise<Result<HttpResponse, AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("send_request", { request, env }) };
+    return { status: "ok", data: await TAURI_INVOKE("send_request", { sendId, request, env }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Stop the in-flight send for this request id, if any.
+ */
+async cancelSend(sendId: string) : Promise<void> {
+    await TAURI_INVOKE("cancel_send", { sendId });
 },
 async importCurl(command: string) : Promise<Result<HttpRequest, AppError>> {
     try {
@@ -691,7 +697,11 @@ workspaceFileChanged: "workspace-file-changed"
 
 /** user-defined types **/
 
-export type AppError = { kind: "network"; message: string } | { kind: "timeout"; message: string } | { kind: "invalidRequest"; message: string } | { kind: "io"; message: string } | { kind: "mcp"; message: string }
+export type AppError = { kind: "network"; message: string } | { kind: "timeout"; message: string } | { kind: "invalidRequest"; message: string } | { kind: "io"; message: string } | { kind: "mcp"; message: string } | 
+/**
+ * The user stopped an in-flight send — a state, not a failure.
+ */
+{ kind: "cancelled"; message: string }
 export type AppInfo = { name: string; version: string; tauriVersion: string }
 /**
  * Capture a value from the previous response into a variable.

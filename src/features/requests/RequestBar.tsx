@@ -12,11 +12,13 @@ export function RequestBar({
   sending,
   onChange,
   onSend,
+  onStop,
 }: {
   request: HttpRequest;
   sending: boolean;
   onChange: (next: HttpRequest) => void;
   onSend: () => void;
+  onStop: () => void;
 }) {
   return (
     <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2.5">
@@ -62,18 +64,31 @@ export function RequestBar({
         inputClassName="w-full rounded-control border border-transparent bg-surface-2 px-3 py-1.5 font-mono text-[13px] text-fg placeholder:text-subtle hover:border-border focus-visible:border-accent"
       />
 
-      <button
-        type="button"
-        onClick={onSend}
-        disabled={sending}
-        className={cn(
-          'shrink-0 rounded-control bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg',
-          'transition-opacity hover:opacity-90 disabled:opacity-50',
-        )}
-        title="Send  ⌘↵"
-      >
-        {sending ? 'Sending…' : 'Send'}
-      </button>
+      {sending ? (
+        <button
+          type="button"
+          onClick={onStop}
+          className={cn(
+            'shrink-0 rounded-control border border-border bg-surface-2 px-4 py-1.5 text-xs font-semibold text-fg',
+            'transition-colors hover:border-border-strong',
+          )}
+          title="Stop  ⌘."
+        >
+          Stop
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onSend}
+          className={cn(
+            'shrink-0 rounded-control bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg',
+            'transition-opacity hover:opacity-90',
+          )}
+          title="Send  ⌘↵"
+        >
+          Send
+        </button>
+      )}
     </div>
   );
 }

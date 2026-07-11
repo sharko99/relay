@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { ConfirmHost } from '@/design-system/ConfirmHost';
 import { ContextMenuHost } from '@/design-system/ContextMenu';
 import { SplitPane } from '@/design-system/SplitPane';
@@ -23,18 +23,17 @@ import {
 } from '@/features/sidebar/clipboardActions';
 import { Sidebar } from '@/features/sidebar/Sidebar';
 import { WebhookPanel } from '@/features/webhook/WebhookPanel';
-import type { HttpResponse } from '@/ipc';
 import { commands, events, unwrap } from '@/ipc';
 import { useClaude } from '@/stores/claude';
 import { inEditable, useClipboard } from '@/stores/clipboard';
 import { confirmDialog } from '@/stores/confirm';
-import { useHistory } from '@/stores/history';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
 import { useRun } from '@/stores/run';
+import { useSends } from '@/stores/sends';
 import { useToast } from '@/stores/toast';
 import { useUI } from '@/stores/ui';
-import { activeEnv, useVaults } from '@/stores/vaults';
+import { useVaults } from '@/stores/vaults';
 import { useWebhook } from '@/stores/webhook';
 import { useWorkspace } from '@/stores/workspace';
 
@@ -103,15 +102,14 @@ export function App() {
   const patchOpenRequest = useWorkspace((s) => s.patchOpenRequest);
   const saveOpen = useWorkspace((s) => s.saveOpen);
   const editorOpen = useVaults((s) => s.editorOpen);
-  const recordHistory = useHistory((s) => s.record);
   const mcpManagerOpen = useMcp((s) => s.managerOpen);
   const cookiesOpen = useUI((s) => s.cookiesOpen);
   const openRoutine = useRoutines((s) => s.openRoutine);
   const webhookOpen = useWebhook((s) => s.panelOpen);
 
-  const [response, setResponse] = useState<HttpResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
+  // Send state lives per request id in the sends store; the open request's
+  // slice drives this view.
+  const sendState = useSends((s) => (openRequest ? s.byId[openRequest.id] : undefined));
 
   const aiAvailable = useUI((s) => s.aiAvailable);
   const openUrl = useWorkspace((s) => s.openRequest?.request.url);
@@ -147,13 +145,11 @@ export function App() {
     })();
   }, []);
 
-  // On switching requests, restore the last saved response from history so the
-  // pane shows where you left off instead of going blank until the next send.
+  // On first opening a request, restore its last saved response from history
+  // so the pane shows where you left off. Requests with live state keep it.
   useEffect(() => {
-    setResponse(null);
-    setError(null);
     const id = openRequest?.id;
-    if (!id) return;
+    if (!id || useSends.getState().byId[id]) return;
     const root = useWorkspace.getState().root;
     if (!root) return;
     let cancelled = false;
@@ -162,9 +158,7 @@ export function App() {
         const [latest] = unwrap(await commands.listHistory(root, id, 1));
         if (cancelled || !latest) return;
         const entry = unwrap(await commands.getHistoryEntry(root, latest.id));
-        // Don't clobber a response the user already produced by sending while
-        // this restore was in flight — only fill an empty pane.
-        if (!cancelled) setResponse((cur) => cur ?? entry.response);
+        if (!cancelled) useSends.getState().hydrate(id, entry.response);
       } catch {
         // No history yet (or unreadable) — leave the pane empty.
       }
@@ -261,19 +255,8 @@ export function App() {
   const send = useCallback(async () => {
     const current = useWorkspace.getState().openRequest;
     if (!current) return;
-    setSending(true);
-    setError(null);
-    try {
-      await saveOpen();
-      const res = unwrap(await commands.sendRequest(current.request, activeEnv()));
-      setResponse(res);
-      void recordHistory(current.id, current.request, res);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setResponse(null);
-    } finally {
-      setSending(false);
-    }
+    await saveOpen();
+    void useSends.getState().send(current.id, current.request);
   }, [saveOpen]);
 
   // Global keyboard map — the keyboard-first contract.
@@ -323,6 +306,15 @@ export function App() {
           e.preventDefault();
           void send();
           break;
+        case '.': {
+          // macOS stop convention: ⌘. stops the open request's in-flight send.
+          const open = store.openRequest;
+          if (open && useSends.getState().byId[open.id]?.sending) {
+            e.preventDefault();
+            void useSends.getState().stop(open.id);
+          }
+          break;
+        }
         case 'n':
           e.preventDefault();
           void store.createRequest();
@@ -428,9 +420,10 @@ export function App() {
             <>
               <RequestBar
                 request={openRequest.request}
-                sending={sending}
+                sending={sendState?.sending ?? false}
                 onChange={patchOpenRequest}
                 onSend={send}
+                onStop={() => void useSends.getState().stop(openRequest.id)}
               />
               <SplitPane
                 initial={45}
@@ -443,9 +436,10 @@ export function App() {
                 }
                 bottom={
                   <ResponsePane
-                    response={response}
-                    error={error}
-                    sending={sending}
+                    response={sendState?.response ?? null}
+                    error={sendState?.error ?? null}
+                    sending={sendState?.sending ?? false}
+                    stopped={sendState?.stopped ?? false}
                     requestId={openRequest.id}
                     onRestore={patchOpenRequest}
                   />

@@ -7,6 +7,7 @@ import type { RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
+import { useSends } from '@/stores/sends';
 import { useUI } from '@/stores/ui';
 import { useVaults } from '@/stores/vaults';
 import { useWebhook } from '@/stores/webhook';
@@ -84,6 +85,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
   const vaults = useVaults((s) => s.vaults);
   const aiAvailable = useUI((s) => s.aiAvailable);
   const openRequestId = useWorkspace((s) => s.openRequest?.id);
+  const openSending = useSends((s) => (openRequestId ? !!s.byId[openRequestId]?.sending : false));
   const routineOpen = useRoutines((s) => s.openRoutine != null);
 
   const [query, setQuery] = useState('');
@@ -113,6 +115,17 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         run: () => void useRoutines.getState().create(),
       },
       { id: 'send', label: 'Send request', hint: '⌘↵', group: 'Action', run: onSend },
+      ...(openSending && openRequestId
+        ? [
+            {
+              id: 'stop',
+              label: 'Stop request',
+              hint: '⌘.',
+              group: 'Action',
+              run: () => void useSends.getState().stop(openRequestId),
+            } satisfies Item,
+          ]
+        : []),
       ...(routineOpen
         ? [
             {
@@ -216,7 +229,17 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
       }));
 
     return [...actions, ...requests, ...routines, ...envs, ...wsItems];
-  }, [tree, workspaces, routineTree, vaults, onSend, aiAvailable, openRequestId, routineOpen]);
+  }, [
+    tree,
+    workspaces,
+    routineTree,
+    vaults,
+    onSend,
+    aiAvailable,
+    openRequestId,
+    routineOpen,
+    openSending,
+  ]);
 
   const filtered = useMemo(() => {
     return items

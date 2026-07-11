@@ -18,6 +18,18 @@ use crate::error::{AppError, AppResult};
 /// Maximum decoded body we hold in memory and hand to the UI (10 MiB).
 const MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
 
+/// Like [`send`], but resolves to `AppError::Cancelled` the moment `cancel`
+/// fires — dropping the in-flight future aborts the connection.
+pub async fn send_with_cancel(
+    req: HttpRequest,
+    mut cancel: tokio::sync::watch::Receiver<bool>,
+) -> AppResult<HttpResponse> {
+    tokio::select! {
+        result = send(req) => result,
+        _ = cancel.changed() => Err(AppError::Cancelled("request stopped".into())),
+    }
+}
+
 pub async fn send(req: HttpRequest) -> AppResult<HttpResponse> {
     let client = build_client(&req)?;
     let request = build_request(&client, &req)?;
@@ -286,6 +298,38 @@ mod tests {
             body: RequestBody::None,
             options: super::super::types::RequestOptions { use_cookies, ..Default::default() },
         }
+    }
+
+    #[test]
+    fn cancel_aborts_an_in_flight_send() {
+        // A server that accepts and stalls — the send can only end via cancel.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            drop(stream);
+        });
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let started = std::time::Instant::now();
+        let result = rt.block_on(async {
+            let (tx, rx) = tokio::sync::watch::channel(false);
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                let _ = tx.send(true);
+            });
+            send_with_cancel(get(format!("http://127.0.0.1:{port}/"), false), rx).await
+        });
+
+        assert!(
+            matches!(result, Err(AppError::Cancelled(_))),
+            "expected Cancelled, got {result:?}"
+        );
+        assert!(started.elapsed().as_secs() < 5, "cancel must not wait the server out");
     }
 
     #[test]
