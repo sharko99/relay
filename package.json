@@ -1,43 +1,22 @@
 {
-  "name": "@relay/desktop",
-  "private": true,
+  "name": "relay",
   "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "tauri": "tauri",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+  "private": true,
+  "description": "A keyboard-first, open-source API client. Sleek, local-first, MCP-native.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.15.1",
+  "engines": {
+    "node": ">=20"
   },
-  "dependencies": {
-    "@codemirror/autocomplete": "^6.20.3",
-    "@codemirror/commands": "^6.10.4",
-    "@codemirror/lang-json": "^6.0.2",
-    "@codemirror/language": "^6.12.4",
-    "@codemirror/state": "^6.7.0",
-    "@codemirror/view": "^6.43.4",
-    "@lezer/highlight": "^1.2.3",
-    "@phosphor-icons/react": "^2.1.10",
-    "@solar-icons/react": "^1.1.1",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
-    "@tauri-apps/plugin-opener": "^2",
-    "codemirror": "^6.0.2",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "zustand": "^5.0.2"
+  "scripts": {
+    "dev": "pnpm --filter @relay/desktop dev",
+    "build": "pnpm --filter @relay/desktop build",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.0",
-    "@tauri-apps/cli": "^2",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^4.6.0",
-    "tailwindcss": "^4.1.0",
-    "typescript": "~5.8.3",
-    "vite": "^7.0.4",
-    "vitest": "^3.0.0"
+    "@biomejs/biome": "^2.1.2"
   }
 }

@@ -1,0 +1,12 @@
+[workspace]
+members = ["apps/desktop/src-tauri"]
+# Editor/agent worktrees carry their own src-tauri copy; they build standalone.
+exclude = [".claude", "apps/desktop/.claude"]
+resolver = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

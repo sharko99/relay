@@ -1,0 +1,164 @@
+# Relay — project instructions
+
+Relay is a keyboard-first, file-based API client (Tauri 2 + React 19). The
+workspace is plain YAML on disk (`~/Relay`); the Rust core owns execution and
+secrets, the frontend owns editing. Desktop app in `apps/desktop`.
+
+## App-wide systems — enroll every new feature
+
+Relay's quality comes from a handful of cross-cutting systems. **When adding
+or changing a feature, walk this list and enroll the feature in each system
+that applies.** A feature that skips one (a menu without file actions, a
+mutation the undo stack can't see, a selectable thing outside the focus
+system) degrades the whole app, not just itself.
+
+1. **One-focus-at-a-time selection** — `src/stores/selection.ts`. Exactly one
+   thing holds focus (canvas node > sidebar tree item > open routine), and
+   every keyboard action routes by it. New selectable types must go through
+   the setters there (never set `selectedPath`/`selectedStepId` directly) and
+   must route ⌘D/⌘⌫/⌘C in `App.tsx` by the same priority.
+
+2. **Global keymap** — `App.tsx`. All app-level shortcuts live in the one
+   window listener. Escape contract: overlays that consume Escape (viewers,
+   settings, menus, popovers) must call `e.preventDefault()` — a bare Escape
+   cancels a running routine, and the handler defers one tick to check
+   `defaultPrevented`. Text-editing surfaces are guarded with `inEditable()`.
+
+3. **Context menus** — `src/design-system/ContextMenu.tsx`. The native menu is
+   suppressed app-wide; every right-clickable surface provides its own
+   entries. File-backed items (requests, folders, routines) also get the file
+   actions from `Sidebar.tsx`'s `fileEntries` (Reveal in Finder, Open in
+   installed editors). Chrome with context menus is `select-none` (WebKit
+   otherwise selects the word under a right-click); editable children opt
+   back in with `select-text`.
+
+4. **The `{{reference}}` grammar** — one grammar, many enrollment points.
+   Character class is `[\w.$:@-]` and must stay identical across:
+   `CodeEditor.tsx` (highlighter, completion, ⌘-click), `VarInput.tsx`
+   (mirror, completion, ⌘-click), `features/routines/deps.ts` (dependency
+   analysis), `features/routines/extractToSidebar.ts` (interpolation on
+   extraction), and semantically mirrored in Rust `routine/run.rs`
+   (`resolve_path`/`interpolate`) and its frontend twin
+   `features/routines/peekRef.ts`. New reference sources must also enroll in
+   the suggestion pools (`conditions.ts` `valueSuggestions`/`runSuggestions`,
+   `config.ts` `inputSuggestions`, vault keys) and the ⌘-click peek
+   (`stores/refPeek.ts`).
+
+5. **Clipboard** — `src/stores/clipboard.ts`. Typed kinds (request / folder /
+   step); cross-kind pastes are explicit no-ops. ⌘V precedence: internal
+   request > OS-clipboard curl > internal step. New copyable things get a
+   kind here, not an ad-hoc mechanism.
+
+6. **Run system** — `src/stores/run.ts` + Rust `routine/run.rs`. Runs carry a
+   `plan` (progress strip), stream `live` states, are cancellable (watch
+   channel raced against the runner future — Escape / Stop). New step kinds
+   must ping progress, produce a `StepRunRecord`, support single-step seeding
+   (`seed_context`) and `missingDependencies`, and enroll their text fields
+   in the ⌘F find & replace walker (`features/routines/search.ts` — one
+   walker shared by search and replace; new request fields enroll there
+   too, or find & replace silently misses them).
+
+7. **Undo (planned, not yet built)** — when it lands: every mutation of
+   workspace/routine documents must run through its transaction API, and undo
+   verifies disk state (files can be edited externally — "Open in VS Code"
+   exists). Deletes are already recoverable: request/routine deletes route
+   through the OS trash (`storage/trash.rs`, hermetic under `cfg(test)`), and
+   ⌘⌫ confirms first (`stores/confirm.ts` / `ConfirmHost`) while right-click
+   Delete is deliberate enough to skip it. Vaults stay permanent (their
+   keychain secrets are purged) but always confirm. Never add a delete path
+   that bypasses trash-or-confirm.
+
+8. **Secrets invariant (hard rule)** — vault secrets never reach the
+   frontend. They resolve Rust-side at send time, are redacted (`•••••`)
+   from reports, show as "secret" in peeks, and must never enter suggestion
+   pools, clipboards, logs, or future undo snapshots.
+
+9. **IPC bindings** — `src/ipc/bindings.ts` is generated (tauri-specta).
+   Never hand-edit; add commands in `ipc/mod.rs`, register in `lib.rs`
+   `collect_commands!`, regenerate via `cargo test`. Icon or config changes
+   need a `touch tauri.conf.json` for dev builds to re-embed.
+
+10. **Files-on-disk invariants** — file names follow visible names, always,
+    via `unique_slot` in `storage/workspace.rs` (one shared implementation —
+    requests, folders, routines, vaults): renames move the file (case-only
+    included, self-excluded from the collision check), sibling collisions
+    suffix the file *and* the display name together (" 2", " 3"), and routine
+    / vault saves rename their file when the name changed — so their save
+    commands return the settled path + name, which every caller must adopt
+    (see `stores/routines.ts` `save`, `stores/vaults.ts` `persistVault`).
+    `.order.yaml` must stay in sync on rename/move/delete/duplicate; deleting
+    a request detaches canvas reference steps; external edits are always
+    possible, so verify before overwriting.
+
+11. **`llms.txt` workspace guide** — `apps/desktop/public/llms.txt` is the
+    bundled guide that documents the on-disk file formats (requests, routines
+    and every step kind, the `{{reference}}` grammar, vaults, MCP) for
+    LLMs/agents working in a `~/Relay` workspace. It's `include_str!`'d into the
+    core and deployed to the workspace root on startup as **both `llms.txt` and
+    `CLAUDE.md`** (the latter prefixed with a "don't also read llms.txt" note),
+    version-gated by `CARGO_PKG_VERSION` (`workspace::deploy_agent_guides`).
+    **When you add or change a feature that affects any on-disk format, a step
+    kind, the reference grammar, run behavior, vaults, or MCP, update
+    `public/llms.txt` in the same change** — it ships to users' workspaces on the
+    next version and is the contract agents read. Keep the `version:` line's
+    `__RELAY_VERSION__` token intact.
+
+12. **Native menu (curated, not mirrored)** — `src-tauri/src/menu.rs` builds the
+    macOS menu; custom items emit a `MenuAction` event routed to the same
+    handlers in `App.tsx` that the keymap uses. The menu is deliberately **not**
+    a mirror of every shortcut. **For each new feature/shortcut, decide whether
+    it earns a menu item and justify it.** A menu item is warranted when the
+    action is (a) app-level and worth a mouse-reachable entry (New Request,
+    Command Palette, Manage Vaults…), or (b) an OS convention users expect there
+    (About, Quit, Window, text Cut/Copy/Paste). It is **not** warranted for
+    contextual, overloaded, or modal actions — ⌘V precedence, Escape-cancels-run,
+    ⌘⌫ delete, ⌘-click multi-select, Send/Find (open-editor-dependent) — those
+    stay in the keymap. **Custom items carry no accelerators:** shortcuts live in
+    the one keydown map (system #2) and are taught by the command palette (⌘K),
+    and a custom accelerator would double-fire against the keydown on WKWebView.
+    Use predefined items (`SubmenuBuilder::copy()/quit()/fullscreen()/…`) for
+    OS-standard actions so text fields and AppKit behave correctly.
+
+## Non-goals
+
+- **No `foreach`/iteration in routines.** Running a step per array element is
+  deliberately out of scope — it pushes Relay toward an n8n-style workflow
+  engine and away from its "simple, file-based API tester" DNA. Interactive
+  steps (`select`/`prompt`) capture a single pick; dynamic indexing
+  (`items.{{idx}}.id`) covers "choose one". Don't add loop primitives.
+
+## UI conventions
+
+- Design tokens in `src/styles/globals.css`. Icons come from the central
+  `@/design-system/icons` module using `*Icon`-suffixed exports only — never
+  import an icon library directly. Iconography is Solar (`@solar-icons/react`),
+  **solid (`Bold`) by default**; use outline (`Linear`) only where design
+  requires it (e.g. carets — a filled chevron reads wrong). The bare `+ × − ✓`
+  have no bare Solar equivalent (Solar only encloses them in a circle/square),
+  so they stay as Phosphor glyphs. Adding a new icon = add a mapping in
+  `icons.tsx`, not a new library import.
+- Popovers/dropdowns portal to `document.body` with fixed, viewport-clamped
+  positioning (see VarInput/RefPeek) — never rely on overflow parents.
+- Transient notices go through the toast system (`stores/toast.ts`,
+  `ToastHost` in App): one at a time, quiet bottom-right, optional action
+  button, auto-dismiss; toasts never bind Escape (it belongs to the run
+  system). Don't invent ad-hoc notification UI.
+- Padding rule: shapes/icons get larger edge padding than text.
+- Copy is terse and product-grade (e.g. "Incompatible data ({format})") — no
+  filler phrasing. Write like a professional-grade app, never like an AI:
+  no over-explaining (a control's label doesn't restate its consequences,
+  an empty state isn't an essay), no parenthetical asides, no cheerleading.
+  Tooltips only where the control isn't self-explanatory. **No em dashes in
+  user-facing copy** (they're fine in code comments). The same restraint
+  applies to comments: say why, once, plainly — no narrated obviousness.
+- Transitions: prefer `transition` / explicit property lists over
+  `transition-all` — positioned elements with recycled keys will otherwise
+  animate position changes.
+
+## Quality bar
+
+Before finishing any change: `pnpm exec tsc --noEmit` clean, `biome` format +
+no new lint errors, `cargo clippy` warning-free, `cargo test` green (this also
+regenerates bindings), `pnpm vitest run` green. Mirror-critical logic
+(reference resolution, slugify) has tests on both sides — extend them when
+touching either.
