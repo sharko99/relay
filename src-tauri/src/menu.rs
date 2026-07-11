@@ -33,6 +33,7 @@ const CUSTOM: &[&str] = &[
     "toggle-theme",
     "manage-vaults",
     "manage-mcp",
+    "cookies",
     "webhook-listener",
 ];
 
@@ -81,6 +82,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let tools = SubmenuBuilder::new(app, "Tools")
         .text("manage-vaults", "Manage Vaults")
         .text("manage-mcp", "Manage MCP Servers")
+        .text("cookies", "Cookies")
         .text("webhook-listener", "Webhook Listener")
         .build()?;
 

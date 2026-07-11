@@ -7,6 +7,7 @@ import { CommandPalette } from '@/features/command-palette/CommandPalette';
 import { VaultEditor } from '@/features/environments/VaultEditor';
 import { McpManager } from '@/features/mcp/McpManager';
 import { maybeAutoNameOpen } from '@/features/requests/autoName';
+import { CookieManager } from '@/features/requests/CookieManager';
 import { RequestBar } from '@/features/requests/RequestBar';
 import { RequestTabs } from '@/features/requests/RequestTabs';
 import { ResponsePane } from '@/features/requests/ResponsePane';
@@ -87,6 +88,9 @@ function handleMenuAction(action: string) {
     case 'manage-mcp':
       useMcp.getState().openManager();
       break;
+    case 'cookies':
+      useUI.getState().openCookies();
+      break;
     case 'webhook-listener':
       void useWebhook.getState().openPanel();
       break;
@@ -101,6 +105,7 @@ export function App() {
   const editorOpen = useVaults((s) => s.editorOpen);
   const recordHistory = useHistory((s) => s.record);
   const mcpManagerOpen = useMcp((s) => s.managerOpen);
+  const cookiesOpen = useUI((s) => s.cookiesOpen);
   const openRoutine = useRoutines((s) => s.openRoutine);
   const webhookOpen = useWebhook((s) => s.panelOpen);
 
@@ -454,6 +459,7 @@ export function App() {
       </div>
       {editorOpen && <VaultEditor />}
       {mcpManagerOpen && <McpManager />}
+      {cookiesOpen && <CookieManager />}
       <RunPromptOverlay />
       <CommandPalette onSend={send} />
       <ContextMenuHost />

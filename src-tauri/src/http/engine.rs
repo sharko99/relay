@@ -70,6 +70,12 @@ fn build_client(req: &HttpRequest) -> AppResult<reqwest::Client> {
         .danger_accept_invalid_certs(!req.options.verify_tls)
         .user_agent(concat!("Relay/", env!("CARGO_PKG_VERSION")));
 
+    // The session jar is shared across sends (and routine steps), so a login
+    // response's cookies ride along on the calls that follow.
+    if req.options.use_cookies {
+        builder = builder.cookie_provider(super::cookies::jar());
+    }
+
     if let Some(ms) = req.options.timeout_ms {
         builder = builder.timeout(Duration::from_millis(ms));
     }
@@ -218,5 +224,90 @@ fn decode_body(bytes: &[u8], truncated: bool) -> ResponseBody {
         Err(_) => ResponseBody::Binary {
             base64: base64::engine::general_purpose::STANDARD.encode(bytes),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    /// Mini HTTP server: sets a cookie on the first request, records the
+    /// `Cookie` header of every request it sees.
+    fn spawn_server(requests: usize, cookie: &str) -> (u16, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_in = seen.clone();
+        let set_cookie = cookie.to_string();
+
+        std::thread::spawn(move || {
+            for i in 0..requests {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 1024];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut tmp).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                }
+                let head = String::from_utf8_lossy(&buf).to_string();
+                let sent = head
+                    .lines()
+                    .find(|l| l.to_lowercase().starts_with("cookie:"))
+                    .map(|l| l.split_once(':').unwrap().1.trim().to_string())
+                    .unwrap_or_default();
+                seen_in.lock().unwrap().push(sent);
+
+                let set = if i == 0 {
+                    format!("Set-Cookie: {set_cookie}; Path=/\r\n")
+                } else {
+                    String::new()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\n{set}Content-Length: 2\r\nConnection: close\r\n\r\nok"
+                );
+                stream.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+        (port, seen)
+    }
+
+    fn get(url: String, use_cookies: bool) -> HttpRequest {
+        HttpRequest {
+            method: "GET".into(),
+            url,
+            headers: vec![],
+            query: vec![],
+            body: RequestBody::None,
+            options: super::super::types::RequestOptions { use_cookies, ..Default::default() },
+        }
+    }
+
+    #[test]
+    fn session_cookies_persist_across_sends_and_honor_the_opt_out() {
+        // Unique cookie name: the jar is process-global and tests run in parallel.
+        let name = format!("sid_{}", uuid::Uuid::new_v4().simple());
+        let (port, seen) = spawn_server(3, &format!("{name}=xyz"));
+        let url = format!("http://127.0.0.1:{port}/");
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            send(get(url.clone(), true)).await.unwrap(); // receives the cookie
+            send(get(url.clone(), true)).await.unwrap(); // must send it back
+            send(get(url.clone(), false)).await.unwrap(); // opted out: must not
+        });
+
+        let seen = seen.lock().unwrap();
+        assert!(!seen[0].contains(&name), "no cookie before it was set");
+        assert!(seen[1].contains(&format!("{name}=xyz")), "jar replays the cookie");
+        assert!(!seen[2].contains(&name), "use_cookies: false bypasses the jar");
     }
 }

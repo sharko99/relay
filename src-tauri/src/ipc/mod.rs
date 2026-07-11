@@ -1036,3 +1036,24 @@ pub fn delete_webhook_capture(root: String, id: String) -> AppResult<()> {
 pub fn clear_webhook_captures(root: String) -> AppResult<()> {
     history::clear_webhook_captures(&PathBuf::from(root))
 }
+
+// ── Cookies ─────────────────────────────────────────────────────────────────
+
+/// The session cookie jar's contents (memory only, cleared on quit).
+#[tauri::command]
+#[specta::specta]
+pub fn list_cookies() -> Vec<http::cookies::CookieInfo> {
+    http::cookies::list()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn delete_cookie(domain: String, path: String, name: String) {
+    http::cookies::remove(&domain, &path, &name);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clear_cookies() {
+    http::cookies::clear();
+}

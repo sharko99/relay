@@ -127,6 +127,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
       { id: 'curl', label: 'Copy as cURL', group: 'Action', run: () => void copyCurl() },
       { id: 'vaults', label: 'Manage vaults', group: 'Action', run: () => vs.openEditor() },
       { id: 'mcp', label: 'Manage MCP servers', group: 'Action', run: () => mcp.openManager() },
+      { id: 'cookies', label: 'Cookies', group: 'Action', run: () => ui.openCookies() },
       {
         id: 'webhook',
         label: 'Webhook listener',

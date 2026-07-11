@@ -98,6 +98,9 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::list_webhook_captures,
         ipc::delete_webhook_capture,
         ipc::clear_webhook_captures,
+        ipc::list_cookies,
+        ipc::delete_cookie,
+        ipc::clear_cookies,
     ])
         .events(collect_events![
             watch::WorkspaceFileChanged,

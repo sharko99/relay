@@ -8,10 +8,14 @@ interface UIState {
   theme: Theme;
   /** Whether on-device Apple Foundation Models generation is usable. */
   aiAvailable: boolean;
+  /** Whether the session-cookie manager overlay is showing. */
+  cookiesOpen: boolean;
 
   openPalette: () => void;
   closePalette: () => void;
   togglePalette: () => void;
+  openCookies: () => void;
+  closeCookies: () => void;
 
   applyTheme: () => void;
   toggleTheme: () => void;
@@ -26,10 +30,13 @@ export const useUI = create<UIState>((set, get) => ({
   paletteOpen: false,
   theme: 'dark',
   aiAvailable: false,
+  cookiesOpen: false,
 
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),
   togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
+  openCookies: () => set({ cookiesOpen: true }),
+  closeCookies: () => set({ cookiesOpen: false }),
 
   applyTheme: () => {
     const saved = (localStorage.getItem('relay.theme') as Theme | null) ?? 'dark';

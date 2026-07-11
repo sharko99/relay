@@ -655,6 +655,18 @@ async clearWebhookCaptures(root: string) : Promise<Result<null, AppError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The session cookie jar's contents (memory only, cleared on quit).
+ */
+async listCookies() : Promise<CookieInfo[]> {
+    return await TAURI_INVOKE("list_cookies");
+},
+async deleteCookie(domain: string, path: string, name: string) : Promise<void> {
+    await TAURI_INVOKE("delete_cookie", { domain, path, name });
+},
+async clearCookies() : Promise<void> {
+    await TAURI_INVOKE("clear_cookies");
 }
 }
 
@@ -718,6 +730,14 @@ export type Combinator = "and" | "or" | "xor"
  * Structured predicate for a condition step.
  */
 export type Condition = { combinator: Combinator; rules: Rule[] }
+/**
+ * One stored cookie, as shown in the cookie manager.
+ */
+export type CookieInfo = { domain: string; path: string; name: string; value: string; 
+/**
+ * Expiry in ms since epoch; `None` is a session cookie.
+ */
+expires: number | null; secure: boolean; httpOnly: boolean }
 /**
  * A freshly created/duplicated request plus the path it was written to.
  */
@@ -822,7 +842,11 @@ timeoutMs: number | null; followRedirects: boolean; maxRedirects: number | null;
 /**
  * When false, invalid TLS certificates are accepted (dev only).
  */
-verifyTls: boolean }
+verifyTls: boolean; 
+/**
+ * When false, this request bypasses the session cookie jar.
+ */
+useCookies?: boolean }
 /**
  * A resolved variable for display. Secret values are masked, never exposed.
  */

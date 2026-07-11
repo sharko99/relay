@@ -70,6 +70,9 @@ pub struct RequestOptions {
     pub max_redirects: Option<u32>,
     /// When false, invalid TLS certificates are accepted (dev only).
     pub verify_tls: bool,
+    /// When false, this request bypasses the session cookie jar.
+    #[serde(default = "default_true")]
+    pub use_cookies: bool,
 }
 
 impl Default for RequestOptions {
@@ -79,6 +82,7 @@ impl Default for RequestOptions {
             follow_redirects: true,
             max_redirects: Some(10),
             verify_tls: true,
+            use_cookies: true,
         }
     }
 }

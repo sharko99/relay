@@ -107,6 +107,12 @@ One request per file. Top-level shape (`RequestNode`):
 | `followRedirects` | bool        | `true`  |
 | `maxRedirects`    | int \| null | `10`    |
 | `verifyTls`       | bool        | `true`  |
+| `useCookies`      | bool        | `true`  |
+
+Cookies: the app keeps one session cookie jar (memory only, cleared on quit),
+shared by single sends and routine steps — a login response's cookies ride
+along on later requests to the same site. `useCookies: false` opts a request
+out.
 
 `body` is a discriminated union keyed by `type`, with the payload (when any) under
 `value`:
