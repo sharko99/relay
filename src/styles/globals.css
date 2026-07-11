@@ -1,0 +1,209 @@
+@import "tailwindcss";
+
+/*
+ * Relay design tokens.
+ *
+ * Two layers:
+ *   1. Raw values live in :root / [data-theme] as CSS variables so the theme
+ *      can flip at runtime without a rebuild.
+ *   2. `@theme inline` maps those variables to Tailwind utilities (bg-surface,
+ *      text-muted, rounded-card, ...) that track the runtime values.
+ *
+ * Aesthetic: calm, typographic, generous whitespace — Things 3 restraint with
+ * Notion's quiet surfaces. One accent, low-chroma neutrals, soft elevation.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Neutrals — warm-leaning greys */
+  --bg: #fbfbfa;
+  --surface: #ffffff;
+  --surface-2: #f6f6f5;
+  --surface-3: #efeeec;
+  --overlay: rgba(255, 255, 255, 0.72);
+
+  --border: #e7e6e3;
+  --border-strong: #d6d4d0;
+
+  --fg: #2c2b29;
+  --fg-muted: #6b6a66;
+  --fg-subtle: #97958f;
+
+  /* Accent — a quiet, confident blue */
+  --accent: #3b6ef0;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(59, 110, 240, 0.1);
+
+  /* HTTP method + status semantics */
+  --method-get: #2f9e6f;
+  --method-post: #c08416;
+  --method-put: #3b6ef0;
+  --method-patch: #8b5cf6;
+  --method-delete: #d6453d;
+  --status-success: #2f9e6f;
+  --status-redirect: #8b5cf6;
+  --status-client-error: #c08416;
+  --status-server-error: #d6453d;
+
+  --shadow-pane: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #1a1a19;
+  --surface: #212120;
+  --surface-2: #262625;
+  --surface-3: #2f2e2c;
+  --overlay: rgba(26, 26, 25, 0.72);
+
+  --border: #333230;
+  --border-strong: #45433f;
+
+  --fg: #ececea;
+  --fg-muted: #9c9a95;
+  --fg-subtle: #6f6d68;
+
+  --accent: #6c93f7;
+  --accent-fg: #0f1115;
+  --accent-soft: rgba(108, 147, 247, 0.14);
+
+  --method-get: #54b88a;
+  --method-post: #d6a23f;
+  --method-put: #6c93f7;
+  --method-patch: #a98bf5;
+  --method-delete: #e8645c;
+  --status-success: #54b88a;
+  --status-redirect: #a98bf5;
+  --status-client-error: #d6a23f;
+  --status-server-error: #e8645c;
+
+  --shadow-pane: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 12px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-overlay: var(--overlay);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-subtle: var(--fg-subtle);
+
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-method-get: var(--method-get);
+  --color-method-post: var(--method-post);
+  --color-method-put: var(--method-put);
+  --color-method-patch: var(--method-patch);
+  --color-method-delete: var(--method-delete);
+  --color-status-success: var(--status-success);
+  --color-status-redirect: var(--status-redirect);
+  --color-status-client-error: var(--status-client-error);
+  --color-status-server-error: var(--status-server-error);
+
+  --font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --font-mono:
+    'JetBrains Mono', 'SF Mono', ui-monospace, 'Menlo', monospace;
+
+  --radius-card: 10px;
+  --radius-control: 7px;
+  --radius-pill: 999px;
+
+  --shadow-pane: var(--shadow-pane);
+  --shadow-pop: var(--shadow-pop);
+
+  --animate-slot-spin: slot-spin 5s linear infinite;
+  --animate-toast-in: toast-in 160ms ease-out;
+}
+
+/* Toast entrance (design-system/Toast.tsx). */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* Dashed drop-ring rotation on the canvas insert slots (RoutineCanvas).
+   Animates the standalone `rotate` property so it composes with Tailwind's
+   scale/translate utilities on the same element. */
+@keyframes slot-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* No native focus rings; we draw our own intentful ones. */
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 4px;
+  }
+
+  /* Quiet, overlay-style scrollbars. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--fg-subtle);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  /* OS title-bar dragging is driven by the `data-tauri-drag-region` attribute
+     (WKWebView ignores `-webkit-app-region`); this just stops a click on the
+     bar from selecting text. Interactive children opt out by simply not having
+     the attribute — Tauri matches the exact click target. */
+  .drag-region {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}

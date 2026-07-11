@@ -1,0 +1,57 @@
+[package]
+name = "relay"
+version = "0.1.0"
+description = "A keyboard-first, open-source API client."
+authors = ["Relay contributors"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin on Windows.
+name = "relay_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+thiserror = "2"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+slug = "0.1"
+trash = "5"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+notify = "6"
+
+tokio = { version = "1", features = ["time", "process", "io-util", "sync", "macros", "rt"] }
+reqwest = { version = "0.12", default-features = false, features = [
+  "rustls-tls",
+  "charset",
+  "http2",
+  "json",
+  "stream",
+  "multipart",
+  "gzip",
+  "brotli",
+  "deflate",
+  "cookies",
+] }
+
+# Typed IPC contract: Rust models/commands generate the TS bindings.
+specta = { version = "=2.0.0-rc.22", features = ["derive"] }
+specta-typescript = "=0.0.9"
+tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
+
+[features]
+# By default Tauri runs in production mode unless `tauri dev` is used.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

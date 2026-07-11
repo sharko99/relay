@@ -1,0 +1,161 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CheckIcon, CopyIcon, LockSimpleIcon } from '@/design-system/icons';
+import { cn } from './cn';
+
+// The ⌘-click "peek" card: shows what a `{{reference}}` resolves to right
+// now — a value from the last run, an extracted variable, an input default,
+// or a vault literal. Secrets are acknowledged but never displayed.
+
+/** What a reference resolves to, as far as the frontend can tell. */
+export type RefPeekResult =
+  | { kind: 'value'; source: 'run' | 'var' | 'input' | 'vault'; value: unknown; note?: string }
+  | { kind: 'secret' }
+  | { kind: 'pending'; note: string }
+  | { kind: 'unknown' };
+
+const SOURCE_BADGE: Record<'run' | 'var' | 'input' | 'vault', string> = {
+  run: 'step',
+  var: 'extract',
+  input: 'input',
+  vault: 'vault',
+};
+
+/** Render a resolved value the way the engine would substitute it. */
+function displayText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value, null, 2) ?? String(value);
+}
+
+export function RefPeekPopover({
+  path,
+  result,
+  anchor,
+  onClose,
+}: {
+  /** The reference, without braces. */
+  path: string;
+  result: RefPeekResult;
+  /** Viewport rect of the clicked token or its input. */
+  anchor: { left: number; right: number; top: number; bottom: number };
+  onClose: () => void;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Dismiss on outside press, Escape, outside scroll, resize.
+  useEffect(() => {
+    const inCard = (t: EventTarget | null) =>
+      t instanceof Node && cardRef.current?.contains(t) === true;
+    const down = (e: MouseEvent) => {
+      if (!inCard(e.target)) onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault(); // consumed — don't let it cancel a running routine
+        onClose();
+      }
+    };
+    const scroll = (e: Event) => {
+      if (!inCard(e.target)) onClose();
+    };
+    document.addEventListener('mousedown', down, true);
+    document.addEventListener('keydown', key, true);
+    window.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('mousedown', down, true);
+      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('scroll', scroll, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [onClose]);
+
+  const text = result.kind === 'value' ? displayText(result.value) : null;
+
+  const copy = () => {
+    if (text == null) return;
+    void navigator.clipboard.writeText(text);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1200);
+  };
+
+  const WIDTH = 300;
+  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - WIDTH - 8));
+  const style: React.CSSProperties =
+    window.innerHeight - anchor.bottom > 200
+      ? { left, top: anchor.bottom + 6, width: WIDTH }
+      : { left, bottom: window.innerHeight - anchor.top + 6, width: WIDTH };
+
+  return createPortal(
+    <div
+      ref={cardRef}
+      role="tooltip"
+      style={style}
+      className="fixed z-[60] overflow-hidden rounded-card border border-border bg-surface shadow-pop"
+    >
+      <header className="flex items-center gap-1.5 border-b border-border py-1.5 pl-2.5 pr-1.5">
+        <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-accent">
+          {`{{${path}}}`}
+        </span>
+        {result.kind === 'value' && (
+          <span
+            className={cn(
+              'shrink-0 rounded-pill px-1 py-px text-[8.5px] font-semibold uppercase',
+              result.source === 'vault' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-subtle',
+            )}
+          >
+            {SOURCE_BADGE[result.source]}
+          </span>
+        )}
+        {text != null && (
+          <button
+            type="button"
+            title="Copy value"
+            onClick={copy}
+            className="shrink-0 rounded-control p-1 text-muted hover:bg-surface-2 hover:text-fg"
+          >
+            {copied ? (
+              <CheckIcon size={11} className="text-method-get" aria-hidden />
+            ) : (
+              <CopyIcon size={11} aria-hidden />
+            )}
+          </button>
+        )}
+      </header>
+
+      {result.kind === 'value' && (
+        <>
+          <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-all px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg">
+            {text === '' ? <span className="italic text-subtle">empty string</span> : text}
+          </pre>
+          {result.note && (
+            <p className="border-t border-border px-2.5 py-1 text-[9.5px] text-subtle">
+              {result.note}
+            </p>
+          )}
+        </>
+      )}
+
+      {result.kind === 'secret' && (
+        <p className="flex items-center gap-1.5 px-2.5 py-2 text-[11px] text-muted">
+          <LockSimpleIcon size={12} aria-hidden className="shrink-0 text-subtle" />
+          Secret — the value stays in the vault and resolves at send time.
+        </p>
+      )}
+
+      {result.kind === 'pending' && (
+        <p className="px-2.5 py-2 text-[11px] text-muted">
+          {result.note}. Run it to peek the value here.
+        </p>
+      )}
+
+      {result.kind === 'unknown' && (
+        <p className="px-2.5 py-2 text-[11px] text-muted">
+          Nothing resolves this reference — the run would fail on it.
+        </p>
+      )}
+    </div>,
+    document.body,
+  );
+}

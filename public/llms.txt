@@ -1,0 +1,546 @@
+# Relay — Workspace Guide for LLMs and Agents
+
+version: __RELAY_VERSION__
+
+This file lives at the root of a Relay workspace (`~/Relay/llms.txt`). It is a map of
+what Relay is and exactly how its on-disk files are structured, so an agent working
+inside the workspace can read and author Relay files correctly.
+
+## What is Relay
+
+Relay is a keyboard-first, file-based HTTP/API client (Tauri 2 + React). Everything a
+user creates is a plain, human-readable YAML file on disk — one file per request, per
+routine, per vault. There is no hidden database of content: the files *are* the source
+of truth, so they sync over git/Dropbox/etc. and are safe to author by hand or by an
+agent. A separate SQLite database under `.relay/` holds only auto-saved response
+history (disposable, gitignored).
+
+Three core object types:
+- **Requests** — a single HTTP request (`*.relay.yaml`).
+- **Routines** — an ordered flow of steps that chains requests, extracts values,
+  branches, and pauses for input (`*.routine.yaml`).
+- **Vaults** — named variable sets with environment variants (dev/prod/…), including
+  secrets that live in the OS keychain (`*.vault.yaml`).
+
+All YAML uses **camelCase** field names. Every top-level file carries `schemaVersion: 1`.
+
+## Workspace layout
+
+Default workspace root: `~/Relay/`. On first open Relay seeds the skeleton and a few
+starter files. Structure:
+
+```
+~/Relay/
+├── relay.workspace.yaml        # workspace manifest (schemaVersion, name)
+├── requests/                   # request tree; folders are real directories
+│   ├── <Name>.relay.yaml       # one request per file
+│   ├── <Subfolder>/            # nested folder = nested directory
+│   │   └── <Name>.relay.yaml
+│   └── .order.yaml             # optional: manual sidebar order for this dir
+├── routines/                   # routine tree; folders are real directories
+│   ├── <Name>.routine.yaml     # one routine per file
+│   ├── <Subfolder>/            # nested folder = nested directory
+│   │   └── <Name>.routine.yaml
+│   └── .order.yaml             # optional: manual sidebar order for this dir
+├── vaults/
+│   └── <Name>.vault.yaml       # one vault per file
+├── mcp.relay.yaml              # optional: MCP server configs (created on demand)
+└── .relay/                     # internal state (gitignored)
+    ├── history.db              # SQLite: response history, routine runs, webhook captures
+    └── webhook.yaml            # webhook listener channel URL (created on first use)
+```
+
+Key facts:
+- File names follow the object's visible `name` (sanitized, spaces/case kept). Renaming
+  the `name` renames the file; sibling name collisions get a ` 2`, ` 3`, … suffix on
+  both the file and the stored name.
+- `requests/`, `routines/`, and `vaults/` are always ensured on open. `mcp.relay.yaml`
+  is written only once you add an MCP server. `.relay/history.db` is created on the
+  first send.
+- `.order.yaml` (per directory) is a YAML list of entry file names; listed entries sort
+  first in that order, the rest fall back to folders-first alphabetical. Editing it is
+  optional and best-effort.
+- Do **not** hand-edit anything under `.relay/`. (One narrow exception:
+  `.relay/webhook.yaml` holds the workspace's webhook-listener channel — a single
+  `channel: <url>` key, defaulting to a generated `https://smee.io/<id>`. Pointing it at
+  a self-hosted smee-compatible server is supported. Received captures are logged in
+  `.relay/history.db`, newest 500 kept; saving one as a request writes a normal
+  request file.)
+
+### relay.workspace.yaml (manifest)
+
+```yaml
+schemaVersion: 1
+name: Relay
+```
+
+## Request files (`*.relay.yaml`)
+
+One request per file. Top-level shape (`RequestNode`):
+
+| Field           | Type   | Notes                                  |
+| --------------- | ------ | -------------------------------------- |
+| `schemaVersion` | int    | Always `1`.                            |
+| `id`            | string | UUID; stable identity (history + refs).|
+| `name`          | string | Display name; drives the file name.    |
+| `request`       | object | The `HttpRequest` (below).             |
+
+`HttpRequest`:
+
+| Field     | Type       | Notes                                              |
+| --------- | ---------- | -------------------------------------------------- |
+| `method`  | string     | e.g. `GET`, `POST`.                                |
+| `url`     | string     | May contain `{{references}}` when run in a routine.|
+| `headers` | KeyValue[] | Each `{ name, value, enabled }`.                   |
+| `query`   | KeyValue[] | Query params, same `KeyValue` shape.               |
+| `body`    | object     | Tagged union (below).                              |
+| `options` | object     | `RequestOptions` (below).                          |
+
+`KeyValue`: `{ name: string, value: string, enabled: bool }` — `enabled` defaults to
+`true` and lets a row be toggled off without deleting it.
+
+`RequestOptions`:
+
+| Field             | Type        | Default |
+| ----------------- | ----------- | ------- |
+| `timeoutMs`       | int \| null | `30000` |
+| `followRedirects` | bool        | `true`  |
+| `maxRedirects`    | int \| null | `10`    |
+| `verifyTls`       | bool        | `true`  |
+
+`body` is a discriminated union keyed by `type`, with the payload (when any) under
+`value`:
+
+- `{ type: none }`
+- `{ type: text, value: { text, contentType } }`  (`contentType` optional/nullable)
+- `{ type: json, value: { text } }`  (`text` is the raw JSON string)
+- `{ type: form, value: { fields: KeyValue[] } }`
+- `{ type: multipart, value: { fields: MultipartField[] } }`
+  where `MultipartField` = `{ name, value, filePath?, contentType?, enabled }`; when
+  `filePath` is set the part is uploaded as a file, otherwise `value` is sent as text.
+- `{ type: file, value: { path, contentType } }`
+
+### Example request file
+
+```yaml
+schemaVersion: 1
+id: 8f3c2b10-6a44-4e2f-9c1a-2d7e5b0f1a23
+name: Create issue
+request:
+  method: POST
+  url: https://api.github.com/repos/{{owner}}/{{repo}}/issues
+  headers:
+    - name: Authorization
+      value: Bearer {{githubToken}}
+      enabled: true
+    - name: Content-Type
+      value: application/json
+      enabled: true
+  query: []
+  body:
+    type: json
+    value:
+      text: |-
+        {
+          "title": "Found a bug",
+          "body": "Steps to reproduce…"
+        }
+  options:
+    timeoutMs: 30000
+    followRedirects: true
+    maxRedirects: 10
+    verifyTls: true
+```
+
+A brand-new request defaults to `method: GET`, empty `url`, `body: { type: none }`.
+
+## Routine files (`*.routine.yaml`)
+
+A routine is an ordered list of steps run top-to-bottom. Branches are modeled as nested
+step lists inside a `condition` step (the structure *is* the layout).
+
+`Routine`:
+
+| Field           | Type            | Notes                                            |
+| --------------- | --------------- | ------------------------------------------------ |
+| `schemaVersion` | int             | Always `1`.                                      |
+| `id`            | string          | UUID.                                            |
+| `name`          | string          | Drives the file name.                            |
+| `config`        | RoutineConfig   | Execution settings (below); defaults if omitted. |
+| `steps`         | Step[]          | The flow.                                        |
+| `vaultPath`     | string \| null  | Vault file this routine runs against.            |
+| `variant`       | string \| null  | Variant id within that vault.                    |
+
+`RoutineConfig`:
+
+| Field             | Type        | Default | Notes                                                     |
+| ----------------- | ----------- | ------- | --------------------------------------------------------- |
+| `defaultDelayMs`  | int         | `10`    | Pause before every request after the first (paces APIs).  |
+| `continueOnError` | bool        | `false` | Keep running after a step fails.                          |
+| `retryAttempts`   | int         | `0`     | Extra send attempts after a *network* failure only.       |
+| `retryBackoffMs`  | int         | `500`   | Pause between retries.                                    |
+| `inputs`          | RoutineInput[] | `[]` | Declared inputs, referenced as `{{inputs.<name>}}`.       |
+| `defaultHeaders`  | KeyValue[]  | `[]`    | Injected into every request; a step's own header wins.    |
+| `maxDurationMs`   | int         | `0`     | Hard budget for the whole run. `0` = unlimited.           |
+
+`RoutineInput`: `{ name: string, default: string }`.
+
+Note: HTTP status codes are responses, not failures — they never trigger retry and
+never stop the run. Branch on them with a `condition`. Only network-level failures
+(and unresolved `{{references}}`) fail a step.
+
+### Steps
+
+Every step is an object tagged by **`kind`**, plus an `id` (unique within the file) and
+a `name` (its `{{slug}}` handle — see the reference grammar). Step kinds:
+
+| `kind`      | Fields (besides `id`, `name`)                                        | What it does                                                                 |
+| ----------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `request`   | `request: HttpRequest`, `sourceId?: string`, `frozen?: bool`        | Sends an HTTP request. If `sourceId` is set it mirrors that workspace request (`request` is a fallback snapshot); a missing source is skipped, not fatal. If `frozen: true`, the run serves this step's last recorded response instead of sending. |
+| `subroutine`| `sourceId: string`, `inputs?: [{ name, value }]`                     | References another routine (by id) and runs it once as a nested sub-flow (never a copy — edits to the source reflect). `inputs` bind the child's declared inputs to templates resolved in this routine's context; unbound inputs keep the child's defaults. Exposes the child's captured vars + final response under this step's slug (`{{slug.var}}`, `{{slug.body.x}}`, `{{slug.status}}`). A missing source is skipped; a reference cycle fails the run. The child runs against the caller's active vault. |
+| `extract`   | `captures: [{ var, path }]`                                         | Reads value paths from prior responses into named variables.                |
+| `delay`     | `ms: int`                                                           | Waits `ms` milliseconds.                                                     |
+| `select`    | `source: string`, `label: string`, `capture: string`               | PAUSES the run; operator picks one item from an array; the item is stored under `capture`. |
+| `prompt`    | `var: string`, `label: string`, `default?: string`                 | PAUSES the run; operator enters a scalar, stored under `var`.                |
+| `condition` | `condition: Condition`, `thenBranch: Step[]`, `elseBranch: Step[]`  | Evaluates a predicate, then runs one branch.                                |
+
+`extract.captures[]`: `{ var: string, path: string }` — `path` is a run-context value
+path (see grammar); it may embed refs, e.g. `items.{{idx}}.id`.
+
+`select`: `source` is a path to an array in the run context (e.g. `list.body.items`).
+`label` is a per-item template where `{{item.*}}` binds to each element. `capture` is
+the variable the chosen item is stored under (whole item, JSON-stringified).
+
+`prompt`: `var` is where the entered text lands; `label` is the question shown;
+`default` pre-fills the answer.
+
+`condition.condition` (`Condition`):
+- `combinator`: `and` | `or` | `xor` (all pass / any passes / exactly one passes).
+- `rules`: `[{ left, op, right }]`.
+  - `op` (`RuleOp`): `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `exists`,
+    `notExists`.
+  - `left` / `right` are each read as a literal (number, `true`/`false`/`null`, or a
+    quoted string) OR a value path into the run context. `right` is unused for
+    `exists`/`notExists`.
+  - Empty (all-blank) rules → the condition passes (then-branch runs).
+  - `eq`/`ne` are loose (numeric when both sides parse as numbers). `contains` works on
+    strings (substring), arrays (membership), and objects (has key).
+
+### Example routine file
+
+```yaml
+schemaVersion: 1
+id: 2b9a7c41-0e33-4d88-b6a2-9f10c4e5a7d1
+name: Signup flow
+config:
+  defaultDelayMs: 10
+  continueOnError: false
+  retryAttempts: 0
+  retryBackoffMs: 500
+  inputs:
+    - name: email
+      default: user@example.com
+  defaultHeaders: []
+  maxDurationMs: 0
+steps:
+  - kind: request
+    id: 1c0e-login
+    name: Login
+    request:
+      method: POST
+      url: "{{baseUrl}}/auth/login"
+      headers:
+        - name: Content-Type
+          value: application/json
+          enabled: true
+      query: []
+      body:
+        type: json
+        value:
+          text: '{"email": "{{inputs.email}}"}'
+      options:
+        timeoutMs: 30000
+        followRedirects: true
+        maxRedirects: 10
+        verifyTls: true
+
+  - kind: extract
+    id: 2d1f-capture
+    name: Capture token
+    captures:
+      - var: token
+        path: login.body.access_token
+
+  - kind: condition
+    id: 3e2a-authed
+    name: If authorized
+    condition:
+      combinator: and
+      rules:
+        - left: login.status
+          op: eq
+          right: "200"
+    thenBranch:
+      - kind: request
+        id: 4f3b-list
+        name: List projects
+        request:
+          method: GET
+          url: "{{baseUrl}}/projects"
+          headers:
+            - name: Authorization
+              value: Bearer {{token}}
+              enabled: true
+          query: []
+          body:
+            type: none
+          options:
+            timeoutMs: 30000
+            followRedirects: true
+            maxRedirects: 10
+            verifyTls: true
+
+      - kind: select
+        id: 5a4c-pick
+        name: Pick a project
+        source: listProjects.body.items
+        label: "{{item.name}} ({{item.id}})"
+        capture: project
+
+      - kind: prompt
+        id: 6b5d-note
+        name: Add a note
+        var: note
+        label: What should the note say?
+        default: LGTM
+
+      - kind: request
+        id: 7c6e-comment
+        name: Comment on project
+        request:
+          method: POST
+          url: "{{baseUrl}}/projects/{{project.id}}/comments"
+          headers:
+            - name: Authorization
+              value: Bearer {{token}}
+              enabled: true
+          query: []
+          body:
+            type: json
+            value:
+              text: '{"body": "{{note}}"}'
+          options:
+            timeoutMs: 30000
+            followRedirects: true
+            maxRedirects: 10
+            verifyTls: true
+    elseBranch:
+      - kind: delay
+        id: 8d7f-backoff
+        name: Backoff
+        ms: 1000
+```
+
+(Note: the `select` step's `source` uses the slug of the "List projects" step,
+`listProjects` — see how slugs are derived below.)
+
+## The `{{reference}}` grammar
+
+Inside a routine, any request text surface — the URL, header/query values, body text,
+form/multipart field values, file path — is interpolated at send time. A reference is
+`{{ … }}`. Unresolved references are a hard error that fails the step (so broken flows
+fail loudly instead of sending garbage).
+
+A step is referenced by its **slug** = the step's `name`, slugified to camelCase: split
+on non-alphanumeric characters, lowercase the first word, capitalize the rest. Matching
+is case-insensitive on the head segment.
+
+- `Login` → `login`
+- `Get profile` → `getProfile`
+- `Create OAuth Token` → `createOauthToken`
+- `List projects` → `listProjects`
+
+Resolvable sources:
+
+| Reference                         | Resolves to                                                        |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `{{slug.status}}`                 | HTTP status code of that request step (number).                    |
+| `{{slug.durationMs}}`             | Total request time in ms (number).                                 |
+| `{{slug.headers.<name>}}`         | A response header value (case-insensitive name).                   |
+| `{{slug.headers}}`                | All response headers as a lowercase-keyed object.                  |
+| `{{slug.body}}`                   | The whole response body (parsed JSON if possible, else raw text).  |
+| `{{slug.body.path.to.field}}`     | Dot-path into the parsed JSON body. Array indices are numeric: `slug.body.items.0.id`. |
+| `{{$.path.to.field}}`             | Legacy shorthand: the **last** request step's body — equivalent to `{{lastSlug.body.path.to.field}}`. |
+| `{{var}}`                         | A variable captured by an `extract`, `select`, or `prompt` step (bare name). Object vars support dot-paths, e.g. `{{project.id}}`. |
+| `{{sub.<field>}}`                 | A `subroutine` step's output (by its slug): a child var (`{{sub.token}}`) or its final response (`{{sub.body.x}}`, `{{sub.status}}`, `{{sub.headers.<name>}}`). |
+| `{{inputs.<name>}}`               | A declared routine input (from `config.inputs`), its default value. |
+| `{{name}}`                        | A vault variable (bare key name) from the routine's active vault + variant. |
+
+Resolution precedence (highest → lowest): step slugs → captured/extract/prompt/select
+variables (and `inputs`) → vault variables. So an extract var named `token` shadows a
+vault key named `token`. Vault variables resolve only as a single bare name (no dot
+path) and have the lowest priority.
+
+Dynamic paths: an `extract`/capture `path` may embed references so the segment is chosen
+at run time, e.g. `path: login.body.items.{{idx}}.id`. A path that is a single
+fully-wrapped reference (`{{token}}`) keeps its plain-path meaning and is not
+double-resolved.
+
+In a `select` step's `label`, `{{item.*}}` binds to each array element as the options
+are rendered (e.g. `label: "{{item.name}}"`), so the operator sees a readable list.
+
+## Vault files (`*.vault.yaml`)
+
+A vault is a named container of keys. It is a matrix: **variants** are the columns
+(environments like Development / Production) and **keys** are the rows; each key holds
+one **cell** per variant. Exactly one variant is the default and acts as the fallback
+for any unset cell.
+
+`Vault`:
+
+| Field           | Type       | Notes                                  |
+| --------------- | ---------- | -------------------------------------- |
+| `schemaVersion` | int        | Always `1`.                            |
+| `id`            | string     | UUID (used to key keychain secrets).   |
+| `name`          | string     | Drives the file name.                  |
+| `variants`      | Variant[]  | The environment columns.               |
+| `keys`          | VaultKey[] | The variable rows.                     |
+
+`Variant`: `{ id: string, name: string, isDefault: bool }` — exactly one `isDefault: true`.
+
+`VaultKey`: `{ key: string, secret: bool, cells: Cell[] }` — `key` is the variable name
+referenced as `{{key}}` in requests. When `secret: true`, values live in the OS keychain
+(never on disk) and the UI masks them.
+
+`Cell`: `{ variant: <variant id>, kind: CellKind }`.
+
+`CellKind` is tagged by `type`:
+- `{ type: value, value: "<literal>" }` — a plaintext value (non-secret keys).
+- `{ type: secret }` — the value is stored in the OS keychain, not in the file.
+- `{ type: inherit, from: "<variant id>" }` — take this variant's value from another
+  variant.
+
+Resolution of a key under variant V: `value` → the literal; `secret` → looked up in the
+keychain; `inherit(X)` → resolve the same key under X (cycle-guarded); **unset** → fall
+back to the default variant's cell (unless V already is the default).
+
+### Example vault file
+
+```yaml
+schemaVersion: 1
+id: c4d5e6f7-1234-4abc-9def-0123456789ab
+name: Main
+variants:
+  - id: v-dev
+    name: Development
+    isDefault: true
+  - id: v-prod
+    name: Production
+    isDefault: false
+keys:
+  - key: baseUrl
+    secret: false
+    cells:
+      - variant: v-dev
+        kind:
+          type: value
+          value: http://localhost:3000
+      - variant: v-prod
+        kind:
+          type: value
+          value: https://api.example.com
+  - key: apiToken
+    secret: true
+    cells:
+      - variant: v-dev
+        kind:
+          type: secret
+      - variant: v-prod
+        kind:
+          type: inherit
+          from: v-dev
+```
+
+**Hard rule — secrets never leave the Rust core.** Secret values are read from the OS
+keychain and injected only at send time, inside the core. They are never written to the
+YAML file and never sent to the UI or into run reports — any secret value appearing in a
+resolved request is redacted to `•••••` before the report leaves the core. Do not expect
+to read secret values from disk; the file only records that a key *is* a secret.
+
+## MCP (Model Context Protocol)
+
+Relay acts as an **MCP client**: it connects out to external MCP servers (over the stdio
+transport) and lets you browse and invoke their tools and resources from inside Relay.
+It is not an MCP server itself.
+
+Server configs are persisted in a single workspace file, **`mcp.relay.yaml`** at the
+workspace root (created on demand when you add a server):
+
+```yaml
+schemaVersion: 1
+servers:
+  - id: fs-01
+    name: Filesystem
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-filesystem"
+      - /Users/me/project
+    env:
+      - name: LOG_LEVEL
+        value: info
+        enabled: true
+```
+
+`McpServerConfig`: `{ id, name, command, args: string[], env: KeyValue[] }`. On connect,
+Relay spawns `command args…` with the given env vars, speaks newline-delimited JSON-RPC
+2.0 over the process's stdin/stdout, and performs the MCP `initialize` handshake
+(protocol revision `2025-06-18`). Dropping the connection kills the server process.
+
+Operations Relay supports:
+- **connect** / **disconnect** — spawn/tear down a server (`initialize` +
+  `notifications/initialized`).
+- **list tools** (`tools/list`) — each tool is `{ name, description?, inputSchemaJson }`
+  (the JSON Schema is carried as a raw JSON string).
+- **call tool** (`tools/call`) — send `{ name, arguments }`; returns
+  `{ content: [{ contentType, text? }], isError }`.
+- **list resources** (`resources/list`) — each is `{ uri, name, description?, mimeType? }`.
+
+(Today MCP servers are managed from Relay's UI; they are configured, connected, and
+invoked manually rather than being wired into request/routine execution.)
+
+## Running routines
+
+- A routine runs its `steps` top-to-bottom. Full runs descend into the chosen
+  `thenBranch`/`elseBranch` of each `condition`.
+- The run is **cancellable** at any point; cancelling drops any in-flight request or
+  wait immediately.
+- `request` steps hit the network. `config.defaultDelayMs` paces every request after the
+  first; explicit `delay` steps add more. `config.maxDurationMs` caps the whole run.
+- `select` and `prompt` steps **pause** the run and wait for the operator to answer
+  before continuing; no answer = the step is skipped and the run stops.
+- A `request` step with **`frozen: true`** serves its last recorded response (from the
+  routine's persisted run) instead of sending — pin an expensive or rate-limited result
+  and re-run the whole flow without re-consuming the API. Freeze it from the canvas
+  (right-click a request node → "Freeze response", available once it has a last response).
+  A `sourceId` reference whose source no longer exists is skipped, never fatal.
+- Each step produces a record (resolved request, response, timing, extracted vars,
+  condition verdict). Sent responses are appended to request history, and the **latest**
+  run report per routine is persisted — both in `.relay/history.db` (SQLite). Reopening a
+  routine restores its last run onto the canvas. Secret values are redacted from all
+  persisted/returned reports.
+
+## Authoring rules of thumb (for agents)
+
+- Keep `schemaVersion: 1` on every top-level file.
+- Give each object a fresh UUID `id`; keep step `id`s unique within a routine file.
+- The file name should match `name`; if you rename, rename both (Relay will re-sync on
+  next save anyway).
+- Use camelCase for every field. Enum-ish values (`method` aside) are lowercase:
+  body `type`, cell `type`, rule `op`, `combinator`, step `kind`.
+- Reference upstream data with `{{slug.body.…}}`, captured vars with `{{var}}`, inputs
+  with `{{inputs.name}}`, and vault/env values with `{{key}}`. Every `{{…}}` must
+  resolve or the step fails.
+- Never write secret values into a `*.vault.yaml`; mark the cell `{ type: secret }` and
+  set the value through Relay (the keychain).
+- Leave `.relay/` alone.
