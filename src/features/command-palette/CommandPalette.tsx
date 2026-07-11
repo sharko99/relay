@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { methodColor } from '@/design-system/MethodBadge';
 import { autoNameRequest } from '@/features/requests/autoName';
+import { toFetch, toPython } from '@/features/requests/codegen';
 import { importPostmanFlow } from '@/features/requests/importPostman';
 import { pickWorkspace, switchWorkspace } from '@/features/shell/session';
-import type { RoutineNode, TreeNode } from '@/ipc';
+import type { HttpRequest, RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
@@ -67,6 +68,16 @@ async function copyCurl() {
   const curl = await commands.exportCurl(open.request);
   try {
     await navigator.clipboard.writeText(curl);
+  } catch {
+    // Clipboard unavailable; ignore.
+  }
+}
+
+async function copySnippet(generate: (request: HttpRequest) => string) {
+  const open = useWorkspace.getState().openRequest;
+  if (!open) return;
+  try {
+    await navigator.clipboard.writeText(generate(open.request));
   } catch {
     // Clipboard unavailable; ignore.
   }
@@ -139,6 +150,18 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
           ]
         : []),
       { id: 'curl', label: 'Copy as cURL', group: 'Action', run: () => void copyCurl() },
+      {
+        id: 'fetch',
+        label: 'Copy as fetch',
+        group: 'Action',
+        run: () => void copySnippet(toFetch),
+      },
+      {
+        id: 'python',
+        label: 'Copy as Python',
+        group: 'Action',
+        run: () => void copySnippet(toPython),
+      },
       { id: 'vaults', label: 'Manage vaults', group: 'Action', run: () => vs.openEditor() },
       { id: 'mcp', label: 'Manage MCP servers', group: 'Action', run: () => mcp.openManager() },
       { id: 'cookies', label: 'Cookies', group: 'Action', run: () => ui.openCookies() },
