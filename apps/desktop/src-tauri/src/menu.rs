@@ -28,6 +28,7 @@ const CUSTOM: &[&str] = &[
     "new-routine",
     "open-workspace",
     "import-postman",
+    "import-openapi",
     "new-workspace",
     "reload-editor",
     "command-palette",
@@ -59,6 +60,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .text("new-workspace", "New Workspace…")
         .separator()
         .text("import-postman", "Import Postman Collection…")
+        .text("import-openapi", "Import OpenAPI Spec…")
         .separator()
         .text("reload-editor", "Reload from Disk")
         .build()?;

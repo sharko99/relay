@@ -3,7 +3,7 @@ import { cn } from '@/design-system/cn';
 import { methodColor } from '@/design-system/MethodBadge';
 import { autoNameRequest } from '@/features/requests/autoName';
 import { toFetch, toPython } from '@/features/requests/codegen';
-import { importPostmanFlow } from '@/features/requests/importPostman';
+import { importOpenApiFlow, importPostmanFlow } from '@/features/requests/importers';
 import { pickWorkspace, switchWorkspace } from '@/features/shell/session';
 import type { HttpRequest, RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
@@ -188,6 +188,12 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         label: 'Import Postman collection…',
         group: 'Action',
         run: () => void importPostmanFlow(),
+      },
+      {
+        id: 'import-openapi',
+        label: 'Import OpenAPI spec…',
+        group: 'Action',
+        run: () => void importOpenApiFlow(),
       },
       {
         id: 'theme',

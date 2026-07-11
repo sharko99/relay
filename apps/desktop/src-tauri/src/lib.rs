@@ -31,6 +31,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::cancel_send,
         ipc::import_curl,
         ipc::import_postman,
+        ipc::import_openapi,
         ipc::export_curl,
         ipc::open_default_workspace,
         ipc::open_workspace,

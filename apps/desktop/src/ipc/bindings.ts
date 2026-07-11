@@ -44,6 +44,18 @@ async importPostman(root: string, path: string) : Promise<Result<ImportReport, A
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Import an OpenAPI 3.x spec (JSON or YAML): a folder per tag, one request
+ * per operation, plus a vault with baseUrl and security keys.
+ */
+async importOpenapi(root: string, path: string) : Promise<Result<ImportReport, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("import_openapi", { root, path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async exportCurl(request: HttpRequest) : Promise<string> {
     return await TAURI_INVOKE("export_curl", { request });
 },
@@ -795,7 +807,7 @@ sizeBytes: number; truncated: boolean; finalUrl: string; redirected: boolean; ti
  */
 export type ImportReport = { requests: number; folders: number; 
 /**
- * Settled name of the vault created from collection variables, if any.
+ * Settled name of the vault created alongside the import, if any.
  */
 vault: string | null; warnings: string[] }
 /**

@@ -14,9 +14,7 @@
 use std::path::Path;
 
 use base64::Engine as _;
-use serde::Serialize;
 use serde_json::Value;
-use specta::Type;
 
 use crate::error::{AppError, AppResult};
 use crate::http::types::{HttpRequest, KeyValue, MultipartField, RequestBody, RequestOptions};
@@ -25,16 +23,7 @@ use crate::storage::workspace;
 use crate::vault::schema::{Cell, CellKind, Vault, VaultKey};
 use crate::vault::store as vault_store;
 
-/// What an import did — the toast copy is built from this.
-#[derive(Debug, Clone, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportReport {
-    pub requests: u32,
-    pub folders: u32,
-    /// Settled name of the vault created from collection variables, if any.
-    pub vault: Option<String>,
-    pub warnings: Vec<String>,
-}
+use super::ImportReport;
 
 struct Ctx {
     requests: u32,

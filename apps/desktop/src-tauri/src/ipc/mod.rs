@@ -144,8 +144,16 @@ pub fn import_curl(command: String) -> AppResult<HttpRequest> {
 /// request files (collection order pinned) plus a vault from its variables.
 #[tauri::command]
 #[specta::specta]
-pub fn import_postman(root: String, path: String) -> AppResult<crate::import::postman::ImportReport> {
+pub fn import_postman(root: String, path: String) -> AppResult<crate::import::ImportReport> {
     crate::import::postman::import(&PathBuf::from(root), &PathBuf::from(path))
+}
+
+/// Import an OpenAPI 3.x spec (JSON or YAML): a folder per tag, one request
+/// per operation, plus a vault with baseUrl and security keys.
+#[tauri::command]
+#[specta::specta]
+pub fn import_openapi(root: String, path: String) -> AppResult<crate::import::ImportReport> {
+    crate::import::openapi::import(&PathBuf::from(root), &PathBuf::from(path))
 }
 
 #[tauri::command]
