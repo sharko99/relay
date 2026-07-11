@@ -102,6 +102,24 @@ export function ResponsePane({
 
   const shown = viewed?.response ?? response;
   const body = useMemo(() => (shown ? formatBody(shown.body) : null), [shown]);
+  const contentType =
+    shown?.headers
+      .find((h) => h.name.toLowerCase() === 'content-type')
+      ?.value.split(';')[0]
+      .trim()
+      .toLowerCase() ?? null;
+  // Binary images render inline; anything else binary stays a label (the
+  // meta bar already shows the size). Truncated bodies would be broken images.
+  const imageSrc =
+    shown && typeof shown.body === 'object' && 'binary' in shown.body
+      ? contentType?.startsWith('image/') && !shown.truncated
+        ? `data:${contentType};base64,${shown.body.binary.base64}`
+        : null
+      : null;
+  const bodyLabel =
+    body?.label === 'Binary response' && contentType
+      ? `Binary response · ${contentType}`
+      : body?.label;
   const rendered = useMemo(() => {
     if (!body?.text) return null;
     return body.json && body.text.length <= HIGHLIGHT_LIMIT ? highlightJson(body.text) : body.text;
@@ -192,12 +210,21 @@ export function ResponsePane({
             </Centered>
           )}
           {!sending && shown && tab === 'headers' && <HeadersList headers={shown.headers} />}
-          {!sending && shown && tab === 'body' && body && (
+          {!sending && shown && tab === 'body' && body && imageSrc && (
+            <div className="flex justify-center p-3">
+              <img
+                src={imageSrc}
+                alt="Response body"
+                className="max-w-full rounded-control border border-border"
+              />
+            </div>
+          )}
+          {!sending && shown && tab === 'body' && body && !imageSrc && (
             <pre
               data-response-body
               className="whitespace-pre-wrap break-words p-3 font-mono text-[12.5px] leading-relaxed text-fg"
             >
-              {rendered ?? <span className="text-subtle">{body.label}</span>}
+              {rendered ?? <span className="text-subtle">{bodyLabel}</span>}
             </pre>
           )}
         </div>
