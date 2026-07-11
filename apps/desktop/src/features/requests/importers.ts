@@ -8,7 +8,8 @@ import { useWorkspace } from '@/stores/workspace';
 // Import flows: pick a file, hand it to the Rust importer, reload, report.
 
 type Importer = {
-  filters: { name: string; extensions: string[] }[];
+  /** File filters, or a directory pick when absent (Bruno collections). */
+  filters?: { name: string; extensions: string[] }[];
   run: (root: string, path: string) => Promise<Result<ImportReport, AppError>>;
 };
 
@@ -22,10 +23,18 @@ const OPENAPI: Importer = {
   run: (root, path) => commands.importOpenapi(root, path),
 };
 
+const BRUNO: Importer = {
+  run: (root, path) => commands.importBruno(root, path),
+};
+
 async function importFlow(importer: Importer): Promise<void> {
   const root = useWorkspace.getState().root;
   if (!root) return;
-  const file = await openFileDialog({ multiple: false, filters: importer.filters });
+  const file = await openFileDialog(
+    importer.filters
+      ? { multiple: false, filters: importer.filters }
+      : { multiple: false, directory: true },
+  );
   if (typeof file !== 'string') return;
 
   try {
@@ -43,3 +52,4 @@ async function importFlow(importer: Importer): Promise<void> {
 
 export const importPostmanFlow = () => importFlow(POSTMAN);
 export const importOpenApiFlow = () => importFlow(OPENAPI);
+export const importBrunoFlow = () => importFlow(BRUNO);

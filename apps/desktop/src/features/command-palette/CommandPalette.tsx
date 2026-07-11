@@ -3,7 +3,11 @@ import { cn } from '@/design-system/cn';
 import { methodColor } from '@/design-system/MethodBadge';
 import { autoNameRequest } from '@/features/requests/autoName';
 import { toFetch, toPython } from '@/features/requests/codegen';
-import { importOpenApiFlow, importPostmanFlow } from '@/features/requests/importers';
+import {
+  importBrunoFlow,
+  importOpenApiFlow,
+  importPostmanFlow,
+} from '@/features/requests/importers';
 import { pickWorkspace, switchWorkspace } from '@/features/shell/session';
 import type { HttpRequest, RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
@@ -194,6 +198,12 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         label: 'Import OpenAPI spec…',
         group: 'Action',
         run: () => void importOpenApiFlow(),
+      },
+      {
+        id: 'import-bruno',
+        label: 'Import Bruno collection…',
+        group: 'Action',
+        run: () => void importBrunoFlow(),
       },
       {
         id: 'theme',

@@ -156,6 +156,14 @@ pub fn import_openapi(root: String, path: String) -> AppResult<crate::import::Im
     crate::import::openapi::import(&PathBuf::from(root), &PathBuf::from(path))
 }
 
+/// Import a Bruno collection directory (bruno.json at its root): folders,
+/// seq-ordered requests, and environments as one vault's variants.
+#[tauri::command]
+#[specta::specta]
+pub fn import_bruno(root: String, path: String) -> AppResult<crate::import::ImportReport> {
+    crate::import::bruno::import(&PathBuf::from(root), &PathBuf::from(path))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn export_curl(request: HttpRequest) -> String {

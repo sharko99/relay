@@ -8,7 +8,11 @@ import { VaultEditor } from '@/features/environments/VaultEditor';
 import { McpManager } from '@/features/mcp/McpManager';
 import { maybeAutoNameOpen } from '@/features/requests/autoName';
 import { CookieManager } from '@/features/requests/CookieManager';
-import { importOpenApiFlow, importPostmanFlow } from '@/features/requests/importers';
+import {
+  importBrunoFlow,
+  importOpenApiFlow,
+  importPostmanFlow,
+} from '@/features/requests/importers';
 import { RequestBar } from '@/features/requests/RequestBar';
 import { RequestTabs } from '@/features/requests/RequestTabs';
 import { ResponsePane } from '@/features/requests/ResponsePane';
@@ -74,6 +78,9 @@ function handleMenuAction(action: string) {
       break;
     case 'import-openapi':
       void importOpenApiFlow();
+      break;
+    case 'import-bruno':
+      void importBrunoFlow();
       break;
     case 'reload-editor': {
       if (rt.openRoutine) void rt.refreshOpen();

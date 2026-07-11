@@ -5,6 +5,7 @@
 use serde::Serialize;
 use specta::Type;
 
+pub mod bruno;
 pub mod openapi;
 pub mod postman;
 

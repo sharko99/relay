@@ -56,6 +56,18 @@ async importOpenapi(root: string, path: string) : Promise<Result<ImportReport, A
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Import a Bruno collection directory (bruno.json at its root): folders,
+ * seq-ordered requests, and environments as one vault's variants.
+ */
+async importBruno(root: string, path: string) : Promise<Result<ImportReport, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("import_bruno", { root, path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async exportCurl(request: HttpRequest) : Promise<string> {
     return await TAURI_INVOKE("export_curl", { request });
 },
