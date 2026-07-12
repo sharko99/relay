@@ -9,12 +9,14 @@ import { useWorkspace } from '@/stores/workspace';
 export async function exportPostmanFlow(): Promise<void> {
   const { root, name } = useWorkspace.getState();
   if (!root) return;
-  const dest = await saveFileDialog({
-    defaultPath: `${name || 'Relay'}.postman_collection.json`,
-    filters: [{ name: 'Postman collection', extensions: ['json'] }],
-  });
-  if (!dest) return;
+  // The dialog is inside the guard too: a denied/failed picker must surface,
+  // not vanish (the save capability was the original silent failure).
   try {
+    const dest = await saveFileDialog({
+      defaultPath: `${name || 'Relay'}.postman_collection.json`,
+      filters: [{ name: 'Postman collection', extensions: ['json'] }],
+    });
+    if (!dest) return;
     const count = unwrap(await commands.exportPostman(root, dest));
     useToast.getState().show({
       message: `Exported ${count} request${count === 1 ? '' : 's'}`,
@@ -32,12 +34,12 @@ export async function exportVaultEnvFlow(): Promise<void> {
     useToast.getState().show({ message: 'No environment selected' });
     return;
   }
-  const dest = await saveFileDialog({
-    defaultPath: `${vault.vault.name}.${variant.name}.env`,
-    filters: [{ name: '.env', extensions: ['env'] }],
-  });
-  if (!dest) return;
   try {
+    const dest = await saveFileDialog({
+      defaultPath: `${vault.vault.name}.${variant.name}.env`,
+      filters: [{ name: '.env', extensions: ['env'] }],
+    });
+    if (!dest) return;
     unwrap(await commands.exportVaultEnv(activeVaultPath, activeVariantId, dest));
     useToast.getState().show({ message: `${vault.vault.name} · ${variant.name} exported` });
   } catch (e) {
