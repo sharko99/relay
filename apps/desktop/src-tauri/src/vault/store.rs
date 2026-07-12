@@ -106,10 +106,15 @@ pub fn delete(path: &Path) -> AppResult<()> {
 pub fn resolve_env(path: &Path, variant_id: &str) -> AppResult<HashMap<String, String>> {
     let vault = read(path)?;
     let mut vars = resolve::resolve(&vault, variant_id, &|v, k, var| secret::get(v, k, var));
-    // An OAuth-backed key stores a token blob; requests see the access token.
+    // The OAuth token key is virtual — it has no `keys` row, so `resolve` never
+    // fetched it. Read the stored token blob from the keychain directly (a
+    // manual plaintext row, if any, is the fallback) and expose its access
+    // token. Per-variant: a variant with no token stays unresolved by design.
     if let Some(config) = &vault.oauth {
-        if let Some(value) = vars.remove(&config.token_key) {
-            vars.insert(config.token_key.clone(), crate::oauth::access_from_secret(value));
+        let stored =
+            secret::get(&vault.id, &config.token_key, variant_id).or_else(|| vars.remove(&config.token_key));
+        if let Some(stored) = stored {
+            vars.insert(config.token_key.clone(), crate::oauth::access_from_secret(stored));
         }
     }
     Ok(vars)
