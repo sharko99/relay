@@ -30,6 +30,8 @@ const CUSTOM: &[&str] = &[
     "import-postman",
     "import-openapi",
     "import-bruno",
+    "export-postman",
+    "export-vault-env",
     "new-workspace",
     "reload-editor",
     "command-palette",
@@ -58,6 +60,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .text("import-bruno", "Bruno Collection…")
         .build()?;
 
+    let export = SubmenuBuilder::new(app, "Export")
+        .text("export-postman", "Postman Collection…")
+        .text("export-vault-env", "Vault as .env…")
+        .build()?;
+
     let file = SubmenuBuilder::new(app, "File")
         .text("new-request", "New Request")
         .text("new-folder", "New Folder")
@@ -67,6 +74,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .text("new-workspace", "New Workspace…")
         .separator()
         .item(&import)
+        .item(&export)
         .separator()
         .text("reload-editor", "Reload from Disk")
         .build()?;

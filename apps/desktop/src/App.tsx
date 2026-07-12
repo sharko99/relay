@@ -8,6 +8,7 @@ import { VaultEditor } from '@/features/environments/VaultEditor';
 import { McpManager } from '@/features/mcp/McpManager';
 import { maybeAutoNameOpen } from '@/features/requests/autoName';
 import { CookieManager } from '@/features/requests/CookieManager';
+import { exportPostmanFlow, exportVaultEnvFlow } from '@/features/requests/exporters';
 import {
   importBrunoFlow,
   importOpenApiFlow,
@@ -81,6 +82,12 @@ function handleMenuAction(action: string) {
       break;
     case 'import-bruno':
       void importBrunoFlow();
+      break;
+    case 'export-postman':
+      void exportPostmanFlow();
+      break;
+    case 'export-vault-env':
+      void exportVaultEnvFlow();
       break;
     case 'reload-editor': {
       if (rt.openRoutine) void rt.refreshOpen();

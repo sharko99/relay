@@ -68,6 +68,29 @@ async importBruno(root: string, path: string) : Promise<Result<ImportReport, App
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Export the workspace's requests as a Postman v2.1 collection; returns the
+ * request count. Vault keys become variables, secret values never leave.
+ */
+async exportPostman(root: string, dest: string) : Promise<Result<number, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_postman", { root, dest }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Export one vault variant's literal values as a .env file.
+ */
+async exportVaultEnv(vaultPath: string, variantId: string, dest: string) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_vault_env", { vaultPath, variantId, dest }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async exportCurl(request: HttpRequest) : Promise<string> {
     return await TAURI_INVOKE("export_curl", { request });
 },

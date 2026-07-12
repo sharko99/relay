@@ -6,6 +6,7 @@
 mod ai;
 mod curl;
 mod error;
+mod export;
 mod history;
 mod http;
 mod import;
@@ -33,6 +34,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::import_postman,
         ipc::import_openapi,
         ipc::import_bruno,
+        ipc::export_postman,
+        ipc::export_vault_env,
         ipc::export_curl,
         ipc::open_default_workspace,
         ipc::open_workspace,

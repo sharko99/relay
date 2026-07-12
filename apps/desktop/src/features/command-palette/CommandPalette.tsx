@@ -3,6 +3,7 @@ import { cn } from '@/design-system/cn';
 import { methodColor } from '@/design-system/MethodBadge';
 import { autoNameRequest } from '@/features/requests/autoName';
 import { toFetch, toPython } from '@/features/requests/codegen';
+import { exportPostmanFlow, exportVaultEnvFlow } from '@/features/requests/exporters';
 import {
   importBrunoFlow,
   importOpenApiFlow,
@@ -204,6 +205,18 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         label: 'Import Bruno collection…',
         group: 'Action',
         run: () => void importBrunoFlow(),
+      },
+      {
+        id: 'export-postman',
+        label: 'Export Postman collection…',
+        group: 'Action',
+        run: () => void exportPostmanFlow(),
+      },
+      {
+        id: 'export-vault-env',
+        label: 'Export vault as .env…',
+        group: 'Action',
+        run: () => void exportVaultEnvFlow(),
       },
       {
         id: 'theme',

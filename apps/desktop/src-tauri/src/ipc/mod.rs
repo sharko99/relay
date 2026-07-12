@@ -164,6 +164,21 @@ pub fn import_bruno(root: String, path: String) -> AppResult<crate::import::Impo
     crate::import::bruno::import(&PathBuf::from(root), &PathBuf::from(path))
 }
 
+/// Export the workspace's requests as a Postman v2.1 collection; returns the
+/// request count. Vault keys become variables, secret values never leave.
+#[tauri::command]
+#[specta::specta]
+pub fn export_postman(root: String, dest: String) -> AppResult<u32> {
+    crate::export::postman::export(&PathBuf::from(root), &PathBuf::from(dest))
+}
+
+/// Export one vault variant's literal values as a .env file.
+#[tauri::command]
+#[specta::specta]
+pub fn export_vault_env(vault_path: String, variant_id: String, dest: String) -> AppResult<()> {
+    crate::export::env::export(&PathBuf::from(vault_path), &variant_id, &PathBuf::from(dest))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn export_curl(request: HttpRequest) -> String {
