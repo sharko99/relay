@@ -7,6 +7,7 @@ import { commands } from '@/ipc';
 import { confirmDialog } from '@/stores/confirm';
 import { useVaults } from '@/stores/vaults';
 import { applyEnvText, toEnvText } from './envText';
+import { OauthView } from './OauthView';
 
 function uid() {
   return crypto.randomUUID();
@@ -25,7 +26,7 @@ export function VaultEditor() {
   );
   const [vault, setVault] = useState<Vault | null>(null);
   /** Same data, two presentations: the matrix or a per-variant .env textarea. */
-  const [mode, setMode] = useState<'table' | 'env'>('table');
+  const [mode, setMode] = useState<'table' | 'env' | 'oauth'>('table');
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Saves are chained and follow the file: renaming a vault moves it on
   // disk, so a queued save must target the settled path, not the one
@@ -130,7 +131,7 @@ export function VaultEditor() {
           <div className="flex items-center gap-2">
             {vault && (
               <div className="flex rounded-control border border-border p-0.5">
-                {(['table', 'env'] as const).map((m) => (
+                {(['table', 'env', 'oauth'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -140,7 +141,7 @@ export function VaultEditor() {
                       mode === m ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg',
                     )}
                   >
-                    {m === 'table' ? 'Table' : '.env'}
+                    {m === 'table' ? 'Table' : m === 'env' ? '.env' : 'OAuth'}
                   </button>
                 ))}
               </div>
@@ -178,6 +179,8 @@ export function VaultEditor() {
         {vault &&
           (mode === 'env' ? (
             <EnvView key={vault.id} vault={vault} onChange={update} />
+          ) : mode === 'oauth' && editingPath ? (
+            <OauthView key={vault.id} vaultPath={editingPath} vault={vault} onChange={update} />
           ) : (
             <Matrix vaultId={vault.id} vault={vault} onChange={update} />
           ))}

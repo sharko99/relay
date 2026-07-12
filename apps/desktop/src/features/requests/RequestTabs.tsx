@@ -264,6 +264,8 @@ function setAuthHeader(headers: KeyValue[], value: string | null): KeyValue[] {
   return [...without, { name: AUTH_HEADER, value, enabled: true }];
 }
 
+type AuthKind = 'none' | 'bearer' | 'basic' | 'apikey';
+
 function AuthEditor({
   request,
   onChange,
@@ -274,31 +276,103 @@ function AuthEditor({
   const auth = currentAuth(request.headers);
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
+  // The API key helper is session-local like basic's user/pass: the row it
+  // writes is the source of truth, these fields are the convenience over it.
+  const [apiKey, setApiKey] = useState({ name: '', value: '', in: 'header' as 'header' | 'query' });
+  const [manualKind, setManualKind] = useState<AuthKind | null>(null);
+  const kind: AuthKind = manualKind ?? auth.kind;
 
   const setHeaders = (value: string | null) =>
     onChange({ ...request, headers: setAuthHeader(request.headers, value) });
 
+  /** Rewrite the API key row (dropping any previous one) into headers or query. */
+  const writeApiKey = (next: typeof apiKey) => {
+    setApiKey(next);
+    const strip = (rows: KeyValue[]) =>
+      rows.filter(
+        (r) => !(apiKey.name && r.name === apiKey.name) && !(next.name && r.name === next.name),
+      );
+    let headers = strip(request.headers);
+    let query = strip(request.query);
+    if (next.name) {
+      const row: KeyValue = { name: next.name, value: next.value, enabled: true };
+      if (next.in === 'query') query = [...query, row];
+      else headers = [...headers, row];
+    }
+    onChange({ ...request, headers, query });
+  };
+
+  const selectKind = (k: AuthKind) => {
+    setManualKind(k);
+    if (k === 'apikey') return; // apikey manages its own rows
+    // Leaving apikey: clear any row it wrote.
+    if (kind === 'apikey' && apiKey.name) writeApiKey({ ...apiKey, name: '' });
+    setHeaders(k === 'none' ? null : k === 'bearer' ? 'Bearer ' : 'Basic ');
+  };
+
   return (
     <div className="flex flex-col gap-3 px-3 py-3">
       <div className="flex gap-1">
-        {(['none', 'bearer', 'basic'] as const).map((k) => (
+        {(['none', 'bearer', 'basic', 'apikey'] as const).map((k) => (
           <button
             key={k}
             type="button"
-            onClick={() => setHeaders(k === 'none' ? null : k === 'bearer' ? 'Bearer ' : 'Basic ')}
+            onClick={() => selectKind(k)}
             className={cn(
-              'rounded-pill px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
-              auth.kind === k
+              'rounded-pill px-2.5 py-1 text-[11px] font-medium transition-colors',
+              k === 'apikey' ? '' : 'capitalize',
+              kind === k
                 ? 'bg-accent-soft text-accent'
                 : 'text-muted hover:bg-surface-2 hover:text-fg',
             )}
           >
-            {k}
+            {k === 'apikey' ? 'API Key' : k}
           </button>
         ))}
       </div>
 
-      {auth.kind === 'bearer' && (
+      {kind === 'apikey' && (
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <input
+              value={apiKey.name}
+              spellCheck={false}
+              placeholder="Key (e.g. X-Api-Key)"
+              onChange={(e) => writeApiKey({ ...apiKey, name: e.target.value })}
+              className="min-w-0 flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
+            />
+            <input
+              value={apiKey.value}
+              spellCheck={false}
+              placeholder="Value"
+              onChange={(e) => writeApiKey({ ...apiKey, value: e.target.value })}
+              className="min-w-0 flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
+            />
+          </div>
+          <div className="flex gap-1">
+            {(['header', 'query'] as const).map((where) => (
+              <button
+                key={where}
+                type="button"
+                onClick={() => writeApiKey({ ...apiKey, in: where })}
+                className={cn(
+                  'rounded-control px-2.5 py-1 text-[11px] capitalize transition-colors',
+                  apiKey.in === where
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-muted hover:bg-surface-2 hover:text-fg',
+                )}
+              >
+                {where}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-subtle">
+            Added as a {apiKey.in} row; edit or disable it there too.
+          </p>
+        </div>
+      )}
+
+      {kind === 'bearer' && (
         <input
           value={auth.raw}
           spellCheck={false}
@@ -308,7 +382,7 @@ function AuthEditor({
         />
       )}
 
-      {auth.kind === 'basic' && (
+      {kind === 'basic' && (
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
             <input

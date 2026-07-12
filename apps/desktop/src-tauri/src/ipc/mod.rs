@@ -101,6 +101,9 @@ pub async fn send_request(
     // and interpolate the request here — secrets never reach the frontend.
     let request = match env {
         Some(env) => {
+            // Refresh an OAuth-backed token first, so sends never fail on a
+            // merely-stale token (docs/design/auth.md).
+            crate::oauth::ensure_fresh(std::path::Path::new(&env.vault_path), &env.variant).await?;
             let vars = vault_store::resolve_env(&PathBuf::from(&env.vault_path), &env.variant)?;
             vault::resolve::interpolate_request(&request, &vars)
         }
@@ -177,6 +180,39 @@ pub fn export_postman(root: String, dest: String) -> AppResult<u32> {
 #[specta::specta]
 pub fn export_vault_env(vault_path: String, variant_id: String, dest: String) -> AppResult<()> {
     crate::export::env::export(&PathBuf::from(vault_path), &variant_id, &PathBuf::from(dest))
+}
+
+// ── OAuth ───────────────────────────────────────────────────────────────────
+
+/// Run the vault's configured OAuth flow for one variant and store the token.
+#[tauri::command]
+#[specta::specta]
+pub async fn oauth_begin(
+    app: tauri::AppHandle,
+    cancel: tauri::State<'_, crate::oauth::OauthCancel>,
+    vault_path: String,
+    variant_id: String,
+) -> AppResult<()> {
+    crate::oauth::begin(app, &cancel, std::path::Path::new(&vault_path), &variant_id).await
+}
+
+/// Abort a waiting browser sign-in.
+#[tauri::command]
+#[specta::specta]
+pub fn oauth_cancel(cancel: tauri::State<'_, crate::oauth::OauthCancel>) {
+    cancel.0.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn oauth_status(vault_path: String, variant_id: String) -> AppResult<crate::oauth::OauthStatus> {
+    crate::oauth::status(std::path::Path::new(&vault_path), &variant_id)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn oauth_clear(vault_path: String, variant_id: String) -> AppResult<()> {
+    crate::oauth::clear(std::path::Path::new(&vault_path), &variant_id)
 }
 
 #[tauri::command]

@@ -187,6 +187,7 @@ mod tests {
                     ],
                 },
             ],
+            oauth: None,
         }
     }
 

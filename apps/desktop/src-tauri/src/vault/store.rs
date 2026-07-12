@@ -105,7 +105,14 @@ pub fn delete(path: &Path) -> AppResult<()> {
 /// Resolve a (vault file, variant) into a flat var map using the real keychain.
 pub fn resolve_env(path: &Path, variant_id: &str) -> AppResult<HashMap<String, String>> {
     let vault = read(path)?;
-    Ok(resolve::resolve(&vault, variant_id, &|v, k, var| secret::get(v, k, var)))
+    let mut vars = resolve::resolve(&vault, variant_id, &|v, k, var| secret::get(v, k, var));
+    // An OAuth-backed key stores a token blob; requests see the access token.
+    if let Some(config) = &vault.oauth {
+        if let Some(value) = vars.remove(&config.token_key) {
+            vars.insert(config.token_key.clone(), crate::oauth::access_from_secret(value));
+        }
+    }
+    Ok(vars)
 }
 
 /// Resolved values for display: secret values are masked, never exposed.

@@ -411,6 +411,7 @@ for any unset cell.
 | `name`          | string     | Drives the file name.                  |
 | `variants`      | Variant[]  | The environment columns.               |
 | `keys`          | VaultKey[] | The variable rows.                     |
+| `oauth`         | object?    | Optional OAuth2 provider config (below).|
 
 `Variant`: `{ id: string, name: string, isDefault: bool }` — exactly one `isDefault: true`.
 
@@ -429,6 +430,15 @@ referenced as `{{key}}` in requests. When `secret: true`, values live in the OS 
 Resolution of a key under variant V: `value` → the literal; `secret` → looked up in the
 keychain; `inherit(X)` → resolve the same key under X (cycle-guarded); **unset** → fall
 back to the default variant's cell (unless V already is the default).
+
+`oauth` (optional): OAuth2 provider settings, vault-scoped, holding no secrets.
+`{ flow: "authorizationCode" | "clientCredentials", authUrl?, tokenUrl, clientId?,
+scopes?: string[], tokenKey (default "token"), clientSecretKey?, redirectPort?, params? }`.
+Tokens are fetched from the app (authorization-code uses the system browser + a loopback
+callback; client-credentials is non-interactive) and stored in the keychain under
+`tokenKey` per variant. A request references the access token as `{{<tokenKey>}}` like
+any secret; Relay refreshes it transparently at send time. The client secret, when the
+provider needs one, is an ordinary secret key named by `clientSecretKey`.
 
 ### Example vault file
 
