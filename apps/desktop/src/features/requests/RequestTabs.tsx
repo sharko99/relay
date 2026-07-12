@@ -73,6 +73,8 @@ export function RequestTabs({
               items={request.headers}
               namePlaceholder="Header"
               extraVars={extraVars}
+              warnDuplicates
+              isLocked={isAuthManagedHeader}
               onChange={(headers) => onChange({ ...request, headers })}
             />
           </div>
@@ -252,6 +254,16 @@ function NumberField({
 // header for you. Editing it here and in Headers stays consistent.
 
 const AUTH_HEADER = 'Authorization';
+
+/** True for the Authorization header the Auth tab owns (bearer/basic). The
+ *  Headers tab renders it read-only so it can't be silently disabled there —
+ *  same detection as `currentAuth`, so a manual `token …` scheme is untouched. */
+export function isAuthManagedHeader(item: KeyValue): boolean {
+  return (
+    item.name.toLowerCase() === AUTH_HEADER.toLowerCase() &&
+    (item.value.startsWith('Bearer ') || item.value.startsWith('Basic '))
+  );
+}
 
 function currentAuth(headers: KeyValue[]): { kind: 'none' | 'bearer' | 'basic'; raw: string } {
   const h = headers.find((x) => x.name.toLowerCase() === AUTH_HEADER.toLowerCase());
