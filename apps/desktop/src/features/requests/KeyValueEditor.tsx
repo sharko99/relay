@@ -58,38 +58,44 @@ export function KeyValueEditor({
     onChange([...items, { name: '', value: '', enabled: true, [field]: value }]);
   };
 
-  return (
-    <div className="flex flex-col">
-      {items.map((item, i) => (
-        <Row
-          key={idsRef.current[i]}
-          enabled={item.enabled ?? true}
-          name={item.name}
-          value={item.value}
-          namePlaceholder={namePlaceholder}
-          valuePlaceholder={valuePlaceholder}
-          extraVars={extraVars}
-          duplicate={!!item.name && duplicateNames.has(item.name.toLowerCase())}
-          onToggle={() => update(i, { enabled: !(item.enabled ?? true) })}
-          onName={(v) => update(i, { name: v })}
-          onValue={(v) => update(i, { value: v })}
-          onRemove={() => remove(i)}
-        />
-      ))}
-      <Row
-        key={ghostIdRef.current}
-        ghost
-        enabled
-        name=""
-        value=""
-        namePlaceholder={namePlaceholder}
-        valuePlaceholder={valuePlaceholder}
-        extraVars={extraVars}
-        onName={(v) => editGhost('name', v)}
-        onValue={(v) => editGhost('value', v)}
-      />
-    </div>
+  // Real rows plus the trailing ghost, rendered as ONE array so the ghost and
+  // the row it becomes share a key namespace: carrying the ghost's id onto the
+  // new real row (editGhost) then preserves its DOM node — and the caret —
+  // through the first keystroke. A ghost rendered as a *sibling* of the mapped
+  // array would live in a different namespace, so React remounts it on that
+  // first keystroke and focus is lost.
+  const rows = items.map((item, i) => (
+    <Row
+      key={idsRef.current[i]}
+      enabled={item.enabled ?? true}
+      name={item.name}
+      value={item.value}
+      namePlaceholder={namePlaceholder}
+      valuePlaceholder={valuePlaceholder}
+      extraVars={extraVars}
+      duplicate={!!item.name && duplicateNames.has(item.name.toLowerCase())}
+      onToggle={() => update(i, { enabled: !(item.enabled ?? true) })}
+      onName={(v) => update(i, { name: v })}
+      onValue={(v) => update(i, { value: v })}
+      onRemove={() => remove(i)}
+    />
+  ));
+  rows.push(
+    <Row
+      key={ghostIdRef.current}
+      ghost
+      enabled
+      name=""
+      value=""
+      namePlaceholder={namePlaceholder}
+      valuePlaceholder={valuePlaceholder}
+      extraVars={extraVars}
+      onName={(v) => editGhost('name', v)}
+      onValue={(v) => editGhost('value', v)}
+    />,
   );
+
+  return <div className="flex flex-col">{rows}</div>;
 }
 
 /** Names shared by more than one enabled row, lower-cased. */
@@ -105,8 +111,11 @@ export function duplicateEnabledNames(items: KeyValue[]): Set<string> {
   return dupes;
 }
 
+// Dense cells indicate focus with a background fill, not the app's outward
+// focus ring — the ring's 1px outset would bleed over the flush-adjacent
+// checkbox and neighbouring cell.
 const CELL_CLASS =
-  'w-full bg-transparent px-2 py-1.5 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:bg-surface-2';
+  'w-full bg-transparent px-2 py-1.5 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:bg-surface-2 focus-visible:outline-none';
 
 function Row({
   enabled,
