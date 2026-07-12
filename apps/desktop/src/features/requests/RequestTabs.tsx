@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { cn } from '@/design-system/cn';
-import { CheckIcon } from '@/design-system/icons';
+import { CheckIcon, LockSimpleIcon } from '@/design-system/icons';
 import { VarInput } from '@/design-system/VarInput';
-import type { HttpRequest, KeyValue, RequestOptions } from '@/ipc';
+import type { HttpRequest, RequestAuth, RequestOptions } from '@/ipc';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { urlWithParams } from './urlParams';
@@ -46,7 +46,11 @@ export function RequestTabs({
         <TabButton active={tab === 'body'} onClick={() => setTab('body')} dot={hasBody}>
           Body
         </TabButton>
-        <TabButton active={tab === 'auth'} onClick={() => setTab('auth')}>
+        <TabButton
+          active={tab === 'auth'}
+          onClick={() => setTab('auth')}
+          dot={(request.auth?.type ?? 'none') !== 'none'}
+        >
           Auth
         </TabButton>
         <TabButton active={tab === 'options'} onClick={() => setTab('options')} dot={tunedOptions}>
@@ -57,6 +61,10 @@ export function RequestTabs({
       <div className="min-h-0 flex-1 overflow-auto">
         {tab === 'params' && (
           <div className="px-3 py-2">
+            {(() => {
+              const note = authQueryNote(request.auth);
+              return note ? <AuthNote note={note} /> : null;
+            })()}
             <KeyValueEditor
               items={request.query}
               extraVars={extraVars}
@@ -69,12 +77,15 @@ export function RequestTabs({
         )}
         {tab === 'headers' && (
           <div className="px-3 py-2">
+            {(() => {
+              const note = authHeaderNote(request.auth);
+              return note ? <AuthNote note={note} /> : null;
+            })()}
             <KeyValueEditor
               items={request.headers}
               namePlaceholder="Header"
               extraVars={extraVars}
               warnDuplicates
-              isLocked={isAuthManagedHeader}
               onChange={(headers) => onChange({ ...request, headers })}
             />
           </div>
@@ -253,33 +264,77 @@ function NumberField({
 // data model honest (a request is just method/url/headers/body) and writes the
 // header for you. Editing it here and in Headers stays consistent.
 
-const AUTH_HEADER = 'Authorization';
+// Auth is a first-class request field (request.auth), applied to the effective
+// header/query only at send time (Rust — src/http/auth.rs). The Headers/Params
+// tabs show what it adds as a read-only note, so it can never be silently
+// disabled or fight a manually-typed header for the same storage.
 
-/** True for the Authorization header the Auth tab owns (bearer/basic). The
- *  Headers tab renders it read-only so it can't be silently disabled there —
- *  same detection as `currentAuth`, so a manual `token …` scheme is untouched. */
-export function isAuthManagedHeader(item: KeyValue): boolean {
+type AuthKind = RequestAuth['type'];
+
+/** The header row auth contributes, for the Headers tab's read-only note.
+ *  Basic's base64 is done Rust-side at send (after interpolation), so the note
+ *  shows the scheme rather than a misleading pre-encoded blob. */
+export function authHeaderNote(
+  auth: RequestAuth | undefined,
+): { name: string; value: string } | null {
+  switch (auth?.type) {
+    case 'bearer':
+      return auth.token ? { name: 'Authorization', value: `Bearer ${auth.token}` } : null;
+    case 'basic':
+      return auth.username || auth.password
+        ? { name: 'Authorization', value: `Basic (${auth.username || '…'} encoded at send)` }
+        : null;
+    case 'apiKey':
+      return auth.in === 'header' && auth.key ? { name: auth.key, value: auth.value } : null;
+    default:
+      return null;
+  }
+}
+
+/** The query row auth contributes (api-key in query), for the Params note. */
+export function authQueryNote(
+  auth: RequestAuth | undefined,
+): { name: string; value: string } | null {
+  return auth?.type === 'apiKey' && auth.in === 'query' && auth.key
+    ? { name: auth.key, value: auth.value }
+    : null;
+}
+
+/** Read-only row shown in Headers/Params to reveal what auth adds at send. */
+function AuthNote({ note }: { note: { name: string; value: string } }) {
   return (
-    item.name.toLowerCase() === AUTH_HEADER.toLowerCase() &&
-    (item.value.startsWith('Bearer ') || item.value.startsWith('Basic '))
+    <div
+      className="mb-1 flex items-center gap-2 rounded-control border border-dashed border-border bg-surface-2/50 px-2 py-1.5 font-mono text-[11.5px]"
+      title="Added at send from the Auth tab"
+    >
+      <LockSimpleIcon size={10} aria-hidden className="shrink-0 text-subtle" />
+      <span className="shrink-0 text-fg">{note.name}</span>
+      <span className="min-w-0 flex-1 truncate text-muted">{note.value}</span>
+      <span className="shrink-0 text-[10px] uppercase tracking-wider text-subtle">Auth</span>
+    </div>
   );
 }
 
-function currentAuth(headers: KeyValue[]): { kind: 'none' | 'bearer' | 'basic'; raw: string } {
-  const h = headers.find((x) => x.name.toLowerCase() === AUTH_HEADER.toLowerCase());
-  if (!h) return { kind: 'none', raw: '' };
-  if (h.value.startsWith('Bearer ')) return { kind: 'bearer', raw: h.value.slice(7) };
-  if (h.value.startsWith('Basic ')) return { kind: 'basic', raw: h.value.slice(6) };
-  return { kind: 'none', raw: h.value };
-}
+const AUTH_KINDS: [AuthKind, string][] = [
+  ['none', 'None'],
+  ['bearer', 'Bearer'],
+  ['basic', 'Basic'],
+  ['apiKey', 'API Key'],
+];
 
-function setAuthHeader(headers: KeyValue[], value: string | null): KeyValue[] {
-  const without = headers.filter((x) => x.name.toLowerCase() !== AUTH_HEADER.toLowerCase());
-  if (value === null) return without;
-  return [...without, { name: AUTH_HEADER, value, enabled: true }];
+/** A blank config for a kind, so switching preserves nothing stale. */
+function blankAuth(kind: AuthKind): RequestAuth {
+  switch (kind) {
+    case 'bearer':
+      return { type: 'bearer', token: '' };
+    case 'basic':
+      return { type: 'basic', username: '', password: '' };
+    case 'apiKey':
+      return { type: 'apiKey', key: '', value: '', in: 'header' };
+    default:
+      return { type: 'none' };
+  }
 }
-
-type AuthKind = 'none' | 'bearer' | 'basic' | 'apikey';
 
 function AuthEditor({
   request,
@@ -290,80 +345,94 @@ function AuthEditor({
   extraVars?: string[];
   onChange: (request: HttpRequest) => void;
 }) {
-  const auth = currentAuth(request.headers);
-  const [user, setUser] = useState('');
-  const [pass, setPass] = useState('');
-  // The API key helper is session-local like basic's user/pass: the row it
-  // writes is the source of truth, these fields are the convenience over it.
-  const [apiKey, setApiKey] = useState({ name: '', value: '', in: 'header' as 'header' | 'query' });
-  const [manualKind, setManualKind] = useState<AuthKind | null>(null);
-  const kind: AuthKind = manualKind ?? auth.kind;
+  const auth: RequestAuth = request.auth ?? { type: 'none' };
+  const setAuth = (next: RequestAuth) => onChange({ ...request, auth: next });
 
-  const setHeaders = (value: string | null) =>
-    onChange({ ...request, headers: setAuthHeader(request.headers, value) });
-
-  /** Rewrite the API key row (dropping any previous one) into headers or query. */
-  const writeApiKey = (next: typeof apiKey) => {
-    setApiKey(next);
-    const strip = (rows: KeyValue[]) =>
-      rows.filter(
-        (r) => !(apiKey.name && r.name === apiKey.name) && !(next.name && r.name === next.name),
-      );
-    let headers = strip(request.headers);
-    let query = strip(request.query);
-    if (next.name) {
-      const row: KeyValue = { name: next.name, value: next.value, enabled: true };
-      if (next.in === 'query') query = [...query, row];
-      else headers = [...headers, row];
-    }
-    onChange({ ...request, headers, query });
-  };
-
-  const selectKind = (k: AuthKind) => {
-    setManualKind(k);
-    if (k === 'apikey') return; // apikey manages its own rows
-    // Leaving apikey: clear any row it wrote.
-    if (kind === 'apikey' && apiKey.name) writeApiKey({ ...apiKey, name: '' });
-    setHeaders(k === 'none' ? null : k === 'bearer' ? 'Bearer ' : 'Basic ');
-  };
+  const fieldClass =
+    'w-full rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent';
 
   return (
     <div className="flex flex-col gap-3 px-3 py-3">
       <div className="flex gap-1">
-        {(['none', 'bearer', 'basic', 'apikey'] as const).map((k) => (
+        {AUTH_KINDS.map(([kind, label]) => (
           <button
-            key={k}
+            key={kind}
             type="button"
-            onClick={() => selectKind(k)}
+            onClick={() => auth.type !== kind && setAuth(blankAuth(kind))}
             className={cn(
               'rounded-pill px-2.5 py-1 text-[11px] font-medium transition-colors',
-              k === 'apikey' ? '' : 'capitalize',
-              kind === k
+              auth.type === kind
                 ? 'bg-accent-soft text-accent'
                 : 'text-muted hover:bg-surface-2 hover:text-fg',
             )}
           >
-            {k === 'apikey' ? 'API Key' : k}
+            {label}
           </button>
         ))}
       </div>
 
-      {kind === 'apikey' && (
+      {auth.type === 'bearer' && (
+        <VarInput
+          value={auth.token}
+          spellCheck={false}
+          placeholder="Token or {{reference}}"
+          allowExtract={false}
+          extraSuggestions={extraVars}
+          onChange={(token) => setAuth({ ...auth, token })}
+          inputClassName={fieldClass}
+        />
+      )}
+
+      {auth.type === 'basic' && (
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
-            <input
-              value={apiKey.name}
+            <VarInput
+              value={auth.username}
+              spellCheck={false}
+              placeholder="Username"
+              allowExtract={false}
+              extraSuggestions={extraVars}
+              onChange={(username) => setAuth({ ...auth, username })}
+              className="min-w-0 flex-1"
+              inputClassName={cn(fieldClass, 'font-sans')}
+            />
+            <VarInput
+              value={auth.password}
+              spellCheck={false}
+              placeholder="Password"
+              allowExtract={false}
+              extraSuggestions={extraVars}
+              onChange={(password) => setAuth({ ...auth, password })}
+              className="min-w-0 flex-1"
+              inputClassName={cn(fieldClass, 'font-sans')}
+            />
+          </div>
+          <p className="text-[11px] text-subtle">Encoded into the Authorization header at send.</p>
+        </div>
+      )}
+
+      {auth.type === 'apiKey' && (
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <VarInput
+              value={auth.key}
               spellCheck={false}
               placeholder="Key (e.g. X-Api-Key)"
-              onChange={(e) => writeApiKey({ ...apiKey, name: e.target.value })}
-              className="min-w-0 flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
+              allowExtract={false}
+              extraSuggestions={extraVars}
+              onChange={(key) => setAuth({ ...auth, key })}
+              className="min-w-0 flex-1"
+              inputClassName={fieldClass}
             />
-            <input
-              value={apiKey.value}
+            <VarInput
+              value={auth.value}
               spellCheck={false}
-              placeholder="Value"
-              onChange={(e) => writeApiKey({ ...apiKey, value: e.target.value })}
-              className="min-w-0 flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
+              placeholder="Value or {{reference}}"
+              allowExtract={false}
+              extraSuggestions={extraVars}
+              onChange={(value) => setAuth({ ...auth, value })}
+              className="min-w-0 flex-1"
+              inputClassName={fieldClass}
             />
           </div>
           <div className="flex gap-1">
@@ -371,10 +440,10 @@ function AuthEditor({
               <button
                 key={where}
                 type="button"
-                onClick={() => writeApiKey({ ...apiKey, in: where })}
+                onClick={() => setAuth({ ...auth, in: where })}
                 className={cn(
                   'rounded-control px-2.5 py-1 text-[11px] capitalize transition-colors',
-                  apiKey.in === where
+                  auth.in === where
                     ? 'bg-accent-soft text-accent'
                     : 'text-muted hover:bg-surface-2 hover:text-fg',
                 )}
@@ -383,48 +452,7 @@ function AuthEditor({
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-subtle">
-            Added as a {apiKey.in} row; edit or disable it there too.
-          </p>
-        </div>
-      )}
-
-      {kind === 'bearer' && (
-        <VarInput
-          value={auth.raw}
-          spellCheck={false}
-          placeholder="Token or {{reference}}"
-          allowExtract={false}
-          extraSuggestions={extraVars}
-          onChange={(v) => setHeaders(`Bearer ${v}`)}
-          inputClassName="w-full rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
-        />
-      )}
-
-      {kind === 'basic' && (
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <input
-              value={user}
-              placeholder="Username"
-              onChange={(e) => {
-                setUser(e.target.value);
-                setHeaders(`Basic ${btoa(`${e.target.value}:${pass}`)}`);
-              }}
-              className="min-w-0 flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
-            />
-            <input
-              value={pass}
-              type="password"
-              placeholder="Password"
-              onChange={(e) => {
-                setPass(e.target.value);
-                setHeaders(`Basic ${btoa(`${user}:${e.target.value}`)}`);
-              }}
-              className="min-w-0 flex-1 rounded-control border border-border bg-surface-2 px-3 py-2 text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
-            />
-          </div>
-          <p className="text-[11px] text-subtle">Encoded into the Authorization header.</p>
+          <p className="text-[11px] text-subtle">Sent as a {auth.in} at send time.</p>
         </div>
       )}
     </div>

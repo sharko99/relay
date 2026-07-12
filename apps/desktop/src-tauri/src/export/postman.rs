@@ -189,6 +189,7 @@ mod tests {
             query: vec![KeyValue { name: "expand".into(), value: "card".into(), enabled: false }],
             body: RequestBody::Json { text: "{\"amount\":100}".into() },
             options: Default::default(),
+            auth: crate::http::RequestAuth::None,
         };
         workspace::save_request(&charge_path, &charge).unwrap();
         workspace::create_request(&root.join("requests"), "Ping").unwrap();

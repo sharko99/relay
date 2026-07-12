@@ -44,6 +44,7 @@ fn req(method: &str, url: &str) -> HttpRequest {
         query: vec![],
         body: RequestBody::None,
         options: RequestOptions::default(),
+        auth: crate::http::RequestAuth::None,
     }
 }
 

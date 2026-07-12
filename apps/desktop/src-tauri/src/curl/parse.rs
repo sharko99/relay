@@ -239,6 +239,8 @@ pub fn parse(input: &str) -> AppResult<HttpRequest> {
         query: Vec::new(),
         body,
         options,
+        // curl's -u/-H auth stays as headers; the Auth tab is for UI config.
+        auth: crate::http::RequestAuth::None,
     })
 }
 

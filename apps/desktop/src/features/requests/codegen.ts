@@ -1,8 +1,39 @@
-import type { HttpRequest, KeyValue } from '@/ipc';
+import type { HttpRequest, KeyValue, RequestAuth } from '@/ipc';
 
 // Code snippet generators (Copy as fetch / Python), the codegen siblings of
 // the Rust curl exporter. `{{references}}` pass through untouched — snippets
 // are templates for the outside world, where the reader substitutes values.
+
+/** The header/query rows the request's auth contributes — mirrors the Rust
+ *  materializer (src/http/auth.rs). Basic is base64-encoded here for the
+ *  snippet; `{{refs}}` inside basic can't be pre-encoded, so they're left as a
+ *  best-effort literal encode. */
+function authRows(auth: RequestAuth | undefined): { headers: KeyValue[]; query: KeyValue[] } {
+  const header = (value: string): KeyValue => ({ name: 'Authorization', value, enabled: true });
+  switch (auth?.type) {
+    case 'bearer':
+      return auth.token
+        ? { headers: [header(`Bearer ${auth.token}`)], query: [] }
+        : { headers: [], query: [] };
+    case 'basic': {
+      if (!auth.username && !auth.password) return { headers: [], query: [] };
+      let encoded: string;
+      try {
+        encoded = btoa(`${auth.username}:${auth.password}`);
+      } catch {
+        encoded = `${auth.username}:${auth.password}`;
+      }
+      return { headers: [header(`Basic ${encoded}`)], query: [] };
+    }
+    case 'apiKey': {
+      if (!auth.key) return { headers: [], query: [] };
+      const row: KeyValue = { name: auth.key, value: auth.value, enabled: true };
+      return auth.in === 'query' ? { headers: [], query: [row] } : { headers: [row], query: [] };
+    }
+    default:
+      return { headers: [], query: [] };
+  }
+}
 
 /** Enabled query rows not already present in the URL's query string, the
  *  same dedupe the engine applies at send time. */
@@ -16,7 +47,8 @@ function extraQuery(request: HttpRequest): KeyValue[] {
         return `${name}=${value}`;
       }),
   );
-  return request.query.filter((q) => q.enabled && q.name && !inUrl.has(`${q.name}=${q.value}`));
+  const rows = [...request.query, ...authRows(request.auth).query];
+  return rows.filter((q) => q.enabled && q.name && !inUrl.has(`${q.name}=${q.value}`));
 }
 
 function finalUrl(request: HttpRequest): string {
@@ -27,7 +59,13 @@ function finalUrl(request: HttpRequest): string {
 }
 
 function enabledHeaders(request: HttpRequest): KeyValue[] {
-  return request.headers.filter((h) => h.enabled && h.name);
+  // Auth wins a name collision, mirroring the engine's effective headers.
+  const auth = authRows(request.auth).headers;
+  const taken = new Set(auth.map((h) => h.name.toLowerCase()));
+  return [
+    ...request.headers.filter((h) => h.enabled && h.name && !taken.has(h.name.toLowerCase())),
+    ...auth,
+  ];
 }
 
 const hasHeader = (headers: KeyValue[], name: string) =>

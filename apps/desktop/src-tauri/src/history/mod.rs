@@ -338,6 +338,7 @@ mod tests {
             query: vec![],
             body: RequestBody::None,
             options: RequestOptions::default(),
+            auth: crate::http::RequestAuth::None,
         }
     }
 

@@ -73,6 +73,27 @@ describe('toFetch', () => {
   });
 });
 
+describe('auth', () => {
+  it('bearer/basic/apikey materialize into fetch + python', () => {
+    const bearer = toFetch(req({ auth: { type: 'bearer', token: '{{token}}' } }));
+    expect(bearer).toContain('"Authorization": "Bearer {{token}}"');
+    const apiHeader = toPython(
+      req({ auth: { type: 'apiKey', key: 'X-Api-Key', value: 'k', in: 'header' } }),
+    );
+    expect(apiHeader).toContain('"X-Api-Key": "k"');
+    const apiQuery = toFetch(
+      req({
+        url: 'https://api.example.com/v1/items',
+        query: [],
+        auth: { type: 'apiKey', key: 'api_key', value: 'k', in: 'query' },
+      }),
+    );
+    expect(apiQuery).toContain('api_key=k');
+    const basic = toFetch(req({ auth: { type: 'basic', username: 'u', password: 'p' } }));
+    expect(basic).toContain(`"Authorization": "Basic ${btoa('u:p')}"`);
+  });
+});
+
 describe('toPython', () => {
   it('uses the method helper and carries the timeout', () => {
     const code = toPython(req({ method: 'POST', body: { type: 'json', value: { text: '{}' } } }));

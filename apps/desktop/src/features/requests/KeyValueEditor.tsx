@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { cn } from '@/design-system/cn';
-import { CheckIcon, LockSimpleIcon, WarningCircleIcon, XIcon } from '@/design-system/icons';
+import { CheckIcon, WarningCircleIcon, XIcon } from '@/design-system/icons';
 import { VarInput } from '@/design-system/VarInput';
 import type { KeyValue } from '@/ipc';
 
@@ -11,11 +11,8 @@ import type { KeyValue } from '@/ipc';
  * Rows carry minted ids (not indexes) so a ghost row keeps its DOM identity —
  * and the user's focus — when its first keystroke turns it into a real row.
  *
- * `isLocked` marks derived rows (e.g. the Authorization header the Auth tab
- * owns) read-only here, so they can't be silently disabled out from under the
- * feature that manages them. `warnDuplicates` flags repeated enabled names
- * (headers, where a duplicate is usually a mistake — not query params, which
- * legitimately repeat).
+ * `warnDuplicates` flags repeated enabled names (headers, where a duplicate is
+ * usually a mistake — not query params, which legitimately repeat).
  */
 export function KeyValueEditor({
   items,
@@ -23,7 +20,6 @@ export function KeyValueEditor({
   namePlaceholder = 'Key',
   valuePlaceholder = 'Value',
   extraVars,
-  isLocked,
   warnDuplicates = false,
 }: {
   items: KeyValue[];
@@ -32,8 +28,6 @@ export function KeyValueEditor({
   valuePlaceholder?: string;
   /** Extra `{{…}}` completions beyond vault keys (routine step paths, vars). */
   extraVars?: string[];
-  /** Rows for which this returns true are read-only (managed elsewhere). */
-  isLocked?: (item: KeyValue) => boolean;
   warnDuplicates?: boolean;
 }) {
   const idsRef = useRef<string[]>([]);
@@ -75,7 +69,6 @@ export function KeyValueEditor({
           namePlaceholder={namePlaceholder}
           valuePlaceholder={valuePlaceholder}
           extraVars={extraVars}
-          locked={isLocked?.(item) ?? false}
           duplicate={!!item.name && duplicateNames.has(item.name.toLowerCase())}
           onToggle={() => update(i, { enabled: !(item.enabled ?? true) })}
           onName={(v) => update(i, { name: v })}
@@ -123,7 +116,6 @@ function Row({
   valuePlaceholder,
   extraVars,
   ghost = false,
-  locked = false,
   duplicate = false,
   onToggle,
   onName,
@@ -137,31 +129,12 @@ function Row({
   valuePlaceholder: string;
   extraVars?: string[];
   ghost?: boolean;
-  locked?: boolean;
   duplicate?: boolean;
   onToggle?: () => void;
   onName: (v: string) => void;
   onValue: (v: string) => void;
   onRemove?: () => void;
 }) {
-  // A locked row is owned by another surface (the Auth tab): read-only, no
-  // toggle, no delete, shown plainly with a lock so its origin is clear.
-  if (locked) {
-    return (
-      <div
-        className="group flex items-center border-b border-border/60"
-        title="Managed in the Auth tab"
-      >
-        <span className="flex size-4 shrink-0 items-center justify-center text-subtle">
-          <LockSimpleIcon size={10} aria-hidden />
-        </span>
-        <input readOnly value={name} className={cn('min-w-0 flex-1 opacity-70', CELL_CLASS)} />
-        <input readOnly value={value} className={cn('min-w-0 flex-1 opacity-70', CELL_CLASS)} />
-        <span className="size-6 shrink-0" />
-      </div>
-    );
-  }
-
   return (
     <div className="group flex items-center border-b border-border/60">
       <button

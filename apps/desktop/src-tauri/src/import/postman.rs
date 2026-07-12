@@ -138,6 +138,7 @@ fn map_request(request: &Value, ctx: &mut Ctx) -> HttpRequest {
             query: vec![],
             body: RequestBody::None,
             options: RequestOptions::default(),
+            auth: crate::http::RequestAuth::None,
         };
     }
 
@@ -172,6 +173,7 @@ fn map_request(request: &Value, ctx: &mut Ctx) -> HttpRequest {
         query,
         body,
         options: RequestOptions::default(),
+        auth: crate::http::RequestAuth::None,
     }
 }
 

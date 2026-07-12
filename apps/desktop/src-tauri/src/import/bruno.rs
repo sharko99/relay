@@ -354,6 +354,7 @@ fn map_request(parsed: &[Block], ctx: &mut Ctx) -> HttpRequest {
         query,
         body,
         options: RequestOptions::default(),
+        auth: crate::http::RequestAuth::None,
     }
 }
 
