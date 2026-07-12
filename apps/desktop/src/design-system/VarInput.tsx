@@ -58,7 +58,12 @@ export function VarInput({
 
   const vaultKeys = useVaults((s) => {
     const active = s.vaults.find((v) => v.path === s.activeVaultPath);
-    return active ? active.vault.keys.map((k) => k.key).join('\n') : '';
+    if (!active) return '';
+    const keys = active.vault.keys.map((k) => k.key);
+    // Include the virtual OAuth token key (declared in `oauth`, not a keys row).
+    const tokenKey = active.vault.oauth?.tokenKey;
+    if (tokenKey && !keys.includes(tokenKey)) keys.push(tokenKey);
+    return keys.join('\n');
   })
     .split('\n')
     .filter(Boolean);

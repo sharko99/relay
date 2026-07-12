@@ -154,14 +154,19 @@ pub async fn ensure_fresh(vault_path: &Path, variant_id: &str) -> AppResult<()> 
     match plan(config, current.as_ref(), now_ms()) {
         Plan::Keep | Plan::NeedInteractive => Ok(()),
         Plan::Request(form) => {
-            let client_secret = config
-                .client_secret_key
-                .as_ref()
-                .and_then(|key| secret::get(&vault.id, key, variant_id));
-            let blob = fetch_token(config, form, client_secret).await?;
+            let secret = client_secret(&vault, variant_id);
+            let blob = fetch_token(config, form, secret).await?;
             store_blob(&vault.id, &config.token_key, variant_id, &blob)
         }
     }
+}
+
+/// The client secret, resolved by the key's storage mode — a plaintext value
+/// cell or a keychain secret, the user's choice.
+fn client_secret(vault: &crate::vault::schema::Vault, variant_id: &str) -> Option<String> {
+    let key_name = vault.oauth.as_ref()?.client_secret_key.as_ref()?;
+    let key = vault.keys.iter().find(|k| &k.key == key_name)?;
+    crate::vault::resolve::resolve_one(vault, key, variant_id, &|v, k, var| secret::get(v, k, var))
 }
 
 fn store_blob(vault_id: &str, key: &str, variant: &str, blob: &TokenBlob) -> AppResult<()> {
@@ -186,15 +191,12 @@ pub async fn begin(
     };
     if config.flow == "clientCredentials" {
         // "Get token" on a machine flow acquires immediately.
-        let client_secret = config
-            .client_secret_key
-            .as_ref()
-            .and_then(|key| secret::get(&vault.id, key, variant_id));
+        let secret = client_secret(&vault, variant_id);
         let mut form = vec![("grant_type".into(), "client_credentials".into())];
         if !config.scopes.is_empty() {
             form.push(("scope".into(), config.scopes.join(" ")));
         }
-        let blob = fetch_token(&config, form, client_secret).await?;
+        let blob = fetch_token(&config, form, secret).await?;
         return store_blob(&vault.id, &config.token_key, variant_id, &blob);
     }
 
@@ -242,10 +244,7 @@ pub async fn begin(
     .await
     .map_err(|e| AppError::Io(e.to_string()))??;
 
-    let client_secret = config
-        .client_secret_key
-        .as_ref()
-        .and_then(|key| secret::get(&vault.id, key, variant_id));
+    let secret = client_secret(&vault, variant_id);
     let blob = fetch_token(
         &config,
         vec![
@@ -254,7 +253,7 @@ pub async fn begin(
             ("redirect_uri".into(), redirect_uri),
             ("code_verifier".into(), verifier),
         ],
-        client_secret,
+        secret,
     )
     .await?;
     store_blob(&vault.id, &config.token_key, variant_id, &blob)
