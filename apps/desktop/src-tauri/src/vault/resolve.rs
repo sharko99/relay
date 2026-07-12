@@ -138,6 +138,21 @@ pub fn interpolate_request(req: &HttpRequest, vars: &HashMap<String, String>) ->
         },
     };
 
+    use crate::http::types::RequestAuth;
+    let auth = match &req.auth {
+        RequestAuth::None => RequestAuth::None,
+        RequestAuth::Bearer { token } => RequestAuth::Bearer { token: interpolate(token, vars) },
+        RequestAuth::Basic { username, password } => RequestAuth::Basic {
+            username: interpolate(username, vars),
+            password: interpolate(password, vars),
+        },
+        RequestAuth::ApiKey { key, value, location } => RequestAuth::ApiKey {
+            key: interpolate(key, vars),
+            value: interpolate(value, vars),
+            location: *location,
+        },
+    };
+
     HttpRequest {
         method: req.method.clone(),
         url: interpolate(&req.url, vars),
@@ -145,6 +160,7 @@ pub fn interpolate_request(req: &HttpRequest, vars: &HashMap<String, String>) ->
         query: interp_kv(&req.query, vars),
         body,
         options: req.options.clone(),
+        auth,
     }
 }
 

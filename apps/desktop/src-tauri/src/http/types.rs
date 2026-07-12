@@ -87,6 +87,36 @@ impl Default for RequestOptions {
     }
 }
 
+/// How a request authenticates. Kept as a first-class field (not baked into
+/// `headers`) so the Auth tab owns it cleanly and it materializes into the
+/// effective header/query only at send time — see `crate::http::auth`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum RequestAuth {
+    #[default]
+    None,
+    Bearer {
+        token: String,
+    },
+    Basic {
+        username: String,
+        password: String,
+    },
+    ApiKey {
+        key: String,
+        value: String,
+        #[serde(rename = "in")]
+        location: ApiKeyLocation,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ApiKeyLocation {
+    Header,
+    Query,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HttpRequest {
@@ -96,6 +126,9 @@ pub struct HttpRequest {
     pub query: Vec<KeyValue>,
     pub body: RequestBody,
     pub options: RequestOptions,
+    /// Optional; defaults to `None` so pre-auth request files still parse.
+    #[serde(default)]
+    pub auth: RequestAuth,
 }
 
 /// Wall-clock timing breakdown. `dns`/`tcp`/`tls` are reserved for a future

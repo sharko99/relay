@@ -53,6 +53,7 @@ impl RequestNode {
                 query: Vec::new(),
                 body: RequestBody::None,
                 options: RequestOptions::default(),
+                auth: crate::http::RequestAuth::None,
             },
         }
     }

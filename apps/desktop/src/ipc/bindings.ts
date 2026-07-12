@@ -805,6 +805,7 @@ workspaceFileChanged: "workspace-file-changed"
 
 /** user-defined types **/
 
+export type ApiKeyLocation = "header" | "query"
 export type AppError = { kind: "network"; message: string } | { kind: "timeout"; message: string } | { kind: "invalidRequest"; message: string } | { kind: "io"; message: string } | { kind: "mcp"; message: string } | 
 /**
  * The user stopped an in-flight send — a state, not a failure.
@@ -880,7 +881,11 @@ export type HistorySummary = { id: string; requestId: string;
  * Unix epoch milliseconds.
  */
 ts: number; method: string; url: string; status: number; statusText: string; durationMs: number; sizeBytes: number }
-export type HttpRequest = { method: string; url: string; headers: KeyValue[]; query: KeyValue[]; body: RequestBody; options: RequestOptions }
+export type HttpRequest = { method: string; url: string; headers: KeyValue[]; query: KeyValue[]; body: RequestBody; options: RequestOptions; 
+/**
+ * Optional; defaults to `None` so pre-auth request files still parse.
+ */
+auth?: RequestAuth }
 export type HttpResponse = { status: number; statusText: string; httpVersion: string; headers: KeyValue[]; body: ResponseBody; 
 /**
  * Total decoded body size in bytes.
@@ -981,6 +986,12 @@ export type OauthStatus = {
  * none | valid | expired
  */
 state: string; expiresAt: number | null }
+/**
+ * How a request authenticates. Kept as a first-class field (not baked into
+ * `headers`) so the Auth tab owns it cleanly and it materializes into the
+ * effective header/query only at send time — see `crate::http::auth`.
+ */
+export type RequestAuth = { type: "none" } | { type: "bearer"; token: string } | { type: "basic"; username: string; password: string } | { type: "apiKey"; key: string; value: string; in: ApiKeyLocation }
 /**
  * The request body. Adjacently tagged so TypeScript gets a clean discriminated
  * union: `{ type: "json", value: { text } }`, etc.

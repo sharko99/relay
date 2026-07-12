@@ -1,21 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import type { KeyValue } from '@/ipc';
+import type { KeyValue, RequestAuth } from '@/ipc';
 import { duplicateEnabledNames } from '../KeyValueEditor';
-import { isAuthManagedHeader } from '../RequestTabs';
+import { authHeaderNote, authQueryNote } from '../RequestTabs';
 
 const kv = (name: string, value: string, enabled = true): KeyValue => ({ name, value, enabled });
 
-describe('isAuthManagedHeader', () => {
-  it('locks the Authorization header the Auth tab owns (bearer/basic, any case)', () => {
-    expect(isAuthManagedHeader(kv('Authorization', 'Bearer {{token}}'))).toBe(true);
-    expect(isAuthManagedHeader(kv('authorization', 'Basic abc'))).toBe(true);
-    expect(isAuthManagedHeader(kv('Authorization', 'Bearer '))).toBe(true); // empty token
+describe('authHeaderNote', () => {
+  it('previews the header auth adds, or nothing when empty', () => {
+    expect(authHeaderNote({ type: 'bearer', token: '{{token}}' })).toEqual({
+      name: 'Authorization',
+      value: 'Bearer {{token}}',
+    });
+    expect(authHeaderNote({ type: 'bearer', token: '' })).toBeNull();
+    expect(authHeaderNote({ type: 'basic', username: 'u', password: 'p' })?.name).toBe(
+      'Authorization',
+    );
+    expect(authHeaderNote({ type: 'apiKey', key: 'X-Api-Key', value: 'k', in: 'header' })).toEqual({
+      name: 'X-Api-Key',
+      value: 'k',
+    });
+    expect(authHeaderNote({ type: 'apiKey', key: 'k', value: 'v', in: 'query' })).toBeNull();
+    expect(authHeaderNote({ type: 'none' })).toBeNull();
+    expect(authHeaderNote(undefined)).toBeNull();
   });
+});
 
-  it('leaves other schemes and headers editable', () => {
-    expect(isAuthManagedHeader(kv('Authorization', 'token ghp_x'))).toBe(false); // GitHub scheme
-    expect(isAuthManagedHeader(kv('X-Api-Key', 'abc'))).toBe(false);
-    expect(isAuthManagedHeader(kv('Content-Type', 'application/json'))).toBe(false);
+describe('authQueryNote', () => {
+  it('previews only api-key-in-query', () => {
+    expect(authQueryNote({ type: 'apiKey', key: 'api_key', value: 'v', in: 'query' })).toEqual({
+      name: 'api_key',
+      value: 'v',
+    });
+    expect(authQueryNote({ type: 'apiKey', key: 'k', value: 'v', in: 'header' })).toBeNull();
+    expect(authQueryNote({ type: 'bearer', token: 't' } as RequestAuth)).toBeNull();
+    expect(authQueryNote(undefined)).toBeNull();
   });
 });
 

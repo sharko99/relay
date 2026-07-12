@@ -109,6 +109,7 @@ fn seed(reqs: &Path) -> AppResult<()> {
             query: Vec::new(),
             body: RequestBody::None,
             options: RequestOptions::default(),
+            auth: crate::http::RequestAuth::None,
         };
         let (path, _) = unique_slot(reqs, name, REQUEST_EXT, "Untitled", None);
         write_yaml(&path, &node)?;

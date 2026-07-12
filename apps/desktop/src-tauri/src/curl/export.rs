@@ -27,6 +27,22 @@ fn form_encode(s: &str) -> String {
     out
 }
 
+/// The URL with any api-key-in-query row appended (other query params are
+/// already mirrored into `url` by the frontend).
+fn export_url(req: &HttpRequest) -> String {
+    let (_, auth_query) = crate::http::auth::materialize(&req.auth);
+    if auth_query.is_empty() {
+        return req.url.clone();
+    }
+    let sep = if req.url.contains('?') { '&' } else { '?' };
+    let extra = auth_query
+        .iter()
+        .map(|q| format!("{}={}", q.name, q.value))
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{}{}{}", req.url, sep, extra)
+}
+
 pub fn export(req: &HttpRequest) -> String {
     let mut parts: Vec<String> = vec!["curl".to_string()];
 
@@ -34,9 +50,12 @@ pub fn export(req: &HttpRequest) -> String {
         parts.push(format!("-X {}", req.method.to_uppercase()));
     }
 
-    parts.push(shell_quote(&req.url));
+    parts.push(shell_quote(&export_url(req)));
 
-    for h in req.headers.iter().filter(|h| h.enabled && !h.name.is_empty()) {
+    for h in crate::http::auth::effective_headers(req)
+        .iter()
+        .filter(|h| h.enabled && !h.name.is_empty())
+    {
         parts.push(format!("-H {}", shell_quote(&format!("{}: {}", h.name, h.value))));
     }
 
@@ -114,6 +133,7 @@ mod tests {
                 text: r#"{"name":"Ada"}"#.into(),
             },
             options: Default::default(),
+            auth: crate::http::RequestAuth::None,
         };
 
         let curl = export(&original);
@@ -139,6 +159,7 @@ mod tests {
                 fields: vec![kv("q", "hello world"), kv("lang", "en")],
             },
             options: Default::default(),
+            auth: crate::http::RequestAuth::None,
         };
 
         let curl = export(&original);
@@ -166,6 +187,7 @@ mod tests {
             query: vec![],
             body: RequestBody::None,
             options: Default::default(),
+            auth: crate::http::RequestAuth::None,
         };
         assert!(!export(&req).contains("-X"));
     }

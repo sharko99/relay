@@ -95,6 +95,20 @@ One request per file. Top-level shape (`RequestNode`):
 | `query`   | KeyValue[] | Query params, same `KeyValue` shape.               |
 | `body`    | object     | Tagged union (below).                              |
 | `options` | object     | `RequestOptions` (below).                          |
+| `auth`    | object?    | Optional `RequestAuth` (below); defaults to none.  |
+
+`auth` is a discriminated union keyed by `type`, applied to the effective header
+(or query) only at send time — it is **not** stored in `headers`:
+
+- `{ type: none }` (the default; omit the field entirely for none)
+- `{ type: bearer, token }` → adds `Authorization: Bearer <token>`
+- `{ type: basic, username, password }` → adds `Authorization: Basic <base64>` (encoded
+  at send, after `{{references}}` resolve)
+- `{ type: apiKey, key, value, in: "header" | "query" }` → adds that key as a header or
+  query param
+
+All string fields may contain `{{references}}`. Auth wins a name collision with a
+manually-set header of the same name.
 
 `KeyValue`: `{ name: string, value: string, enabled: bool }` — `enabled` defaults to
 `true` and lets a row be toggled off without deleting it.

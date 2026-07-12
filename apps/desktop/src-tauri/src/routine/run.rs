@@ -1344,6 +1344,7 @@ mod tests {
                     query: vec![],
                     body: RequestBody::None,
                     options: crate::http::RequestOptions::default(),
+                    auth: crate::http::RequestAuth::None,
                 },
                 source_id: None,
                 frozen: false,
@@ -1498,6 +1499,7 @@ mod tests {
                 query: vec![],
                 body: RequestBody::None,
                 options: crate::http::RequestOptions::default(),
+                auth: crate::http::RequestAuth::None,
             },
             source_id: None,
             frozen: true,
@@ -1567,6 +1569,7 @@ mod tests {
                     query: vec![],
                     body: RequestBody::None,
                     options: crate::http::RequestOptions::default(),
+                    auth: crate::http::RequestAuth::None,
                 },
                 source_id: None,
                 frozen: false,
@@ -1680,6 +1683,7 @@ mod tests {
                 text: r#"{"secret":"sk-live-42"}"#.into(),
             },
             options: crate::http::RequestOptions::default(),
+            auth: crate::http::RequestAuth::None,
         });
         let mut records = vec![rec];
         redact(&mut records, &["sk-live-42".to_string()]);
@@ -1788,6 +1792,7 @@ mod tests {
             query: vec![],
             body: RequestBody::None,
             options: RequestOptions::default(),
+            auth: crate::http::RequestAuth::None,
         };
         let sid = || uuid::Uuid::new_v4().to_string();
 

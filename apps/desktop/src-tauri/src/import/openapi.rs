@@ -99,6 +99,7 @@ pub fn import(root: &Path, file: &Path) -> AppResult<ImportReport> {
                     query,
                     body,
                     options: RequestOptions::default(),
+                    auth: crate::http::RequestAuth::None,
                 },
             });
         }

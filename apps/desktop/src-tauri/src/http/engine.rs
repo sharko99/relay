@@ -121,8 +121,8 @@ fn build_request(
                 .collect()
         })
         .unwrap_or_default();
-    let query: Vec<(&str, &str)> = req
-        .query
+    let effective_query = super::auth::effective_query(req);
+    let query: Vec<(&str, &str)> = effective_query
         .iter()
         .filter(|kv| kv.enabled && !kv.name.is_empty())
         .filter(|kv| !in_url.iter().any(|(n, v)| *n == kv.name && *v == kv.value))
@@ -135,8 +135,9 @@ fn build_request(
     // Body — may set its own content-type, which user headers can override below.
     builder = apply_body(builder, &req.body)?;
 
-    // User headers last so they win over body-inferred defaults.
-    let header_map = build_header_map(&req.headers)?;
+    // User headers (plus the materialized auth header) last so they win
+    // over body-inferred defaults.
+    let header_map = build_header_map(&super::auth::effective_headers(req))?;
     builder = builder.headers(header_map);
 
     builder
@@ -297,6 +298,7 @@ mod tests {
             query: vec![],
             body: RequestBody::None,
             options: super::super::types::RequestOptions { use_cookies, ..Default::default() },
+            auth: super::super::types::RequestAuth::None,
         }
     }
 
