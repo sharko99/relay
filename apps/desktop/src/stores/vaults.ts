@@ -113,6 +113,15 @@ export function activeVaultLiterals(): { key: string; value: string }[] {
     });
 }
 
+/** Reveal a reference's resolved value for the active (vault, variant) — the
+ *  deliberate escape hatch to invariant #8, called only by the peek card's
+ *  explicit Reveal gesture. Returns null when nothing is selected/resolves. */
+export async function revealActiveSecret(key: string): Promise<string | null> {
+  const { activeVaultPath, activeVariantId } = useVaults.getState();
+  if (!activeVaultPath || !activeVariantId) return null;
+  return unwrap(await commands.revealSecret(activeVaultPath, activeVariantId, key));
+}
+
 /** Active-vault keys whose resolved literal equals `value` exactly. */
 export function matchVaultKeysByValue(value: string): string[] {
   const sel = activeVaultAndVariant();

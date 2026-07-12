@@ -336,6 +336,22 @@ async deleteSecret(vaultId: string, key: string, variant: string) : Promise<Resu
 }
 },
 /**
+ * Reveal a reference's resolved value for the active (vault, variant) — the
+ * sanctioned, explicit exception to invariant #8 (secrets never reach the
+ * frontend). Only ever called by a deliberate user "Reveal" gesture in the
+ * peek card; resolves exactly what a send would substitute, so an OAuth
+ * token key returns its access token. Never used in suggestion pools,
+ * clipboards, logs, reports, or the normal resolution path.
+ */
+async revealSecret(vaultPath: string, variantId: string, key: string) : Promise<Result<string | null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reveal_secret", { vaultPath, variantId, key }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Resolved variables for the active (vault, variant), with secrets masked.
  */
 async resolveEnvPreview(path: string, variant: string) : Promise<Result<ResolvedVar[], AppError>> {

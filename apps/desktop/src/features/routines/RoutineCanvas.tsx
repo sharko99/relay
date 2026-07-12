@@ -47,7 +47,7 @@ import { peekActiveRef } from '@/stores/refPeek';
 import { useRoutines } from '@/stores/routines';
 import { recordFor, useRun } from '@/stores/run';
 import { focusNode, focusTreePath, nextSelection, setNodeSelection } from '@/stores/selection';
-import { useVaults } from '@/stores/vaults';
+import { revealActiveSecret, useVaults } from '@/stores/vaults';
 import { useWorkspace } from '@/stores/workspace';
 import { maybeAutoNameSteps, useNodeNaming } from './autoNameSteps';
 import {
@@ -2711,6 +2711,7 @@ function ValueInput({
           result={peekActiveRef(value.trim())}
           anchor={anchor}
           onClose={() => setPeeking(false)}
+          onReveal={revealActiveSecret}
         />
       )}
     </div>

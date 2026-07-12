@@ -5,7 +5,9 @@ import { cn } from './cn';
 
 // The ⌘-click "peek" card: shows what a `{{reference}}` resolves to right
 // now — a value from the last run, an extracted variable, an input default,
-// or a vault literal. Secrets are acknowledged but never displayed.
+// or a vault literal. Secrets are masked; an explicit Reveal button (the
+// sanctioned exception to invariant #8) fetches and shows the value on
+// demand, transiently, only for this open card.
 
 /** What a reference resolves to, as far as the frontend can tell. */
 export type RefPeekResult =
@@ -32,6 +34,7 @@ export function RefPeekPopover({
   result,
   anchor,
   onClose,
+  onReveal,
 }: {
   /** The reference, without braces. */
   path: string;
@@ -39,9 +42,25 @@ export function RefPeekPopover({
   /** Viewport rect of the clicked token or its input. */
   anchor: { left: number; right: number; top: number; bottom: number };
   onClose: () => void;
+  /** Fetch a secret's value on explicit request; enables the Reveal button. */
+  onReveal?: (path: string) => Promise<string | null>;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
+  // Revealed value lives only in this card's state; it dies when the card
+  // closes and is never persisted (invariant #8's narrow exception).
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+
+  const doReveal = async () => {
+    if (!onReveal) return;
+    setRevealing(true);
+    try {
+      setRevealed((await onReveal(path)) ?? '');
+    } finally {
+      setRevealing(false);
+    }
+  };
 
   // Dismiss on outside press, Escape, outside scroll, resize.
   useEffect(() => {
@@ -72,10 +91,11 @@ export function RefPeekPopover({
   }, [onClose]);
 
   const text = result.kind === 'value' ? displayText(result.value) : null;
+  const copyTarget = text ?? revealed;
 
   const copy = () => {
-    if (text == null) return;
-    void navigator.clipboard.writeText(text);
+    if (copyTarget == null) return;
+    void navigator.clipboard.writeText(copyTarget);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1200);
   };
@@ -108,7 +128,7 @@ export function RefPeekPopover({
             {SOURCE_BADGE[result.source]}
           </span>
         )}
-        {text != null && (
+        {copyTarget != null && (
           <button
             type="button"
             title="Copy value"
@@ -137,12 +157,27 @@ export function RefPeekPopover({
         </>
       )}
 
-      {result.kind === 'secret' && (
-        <p className="flex items-center gap-1.5 px-2.5 py-2 text-[11px] text-muted">
-          <LockSimpleIcon size={12} aria-hidden className="shrink-0 text-subtle" />
-          Secret — the value stays in the vault and resolves at send time.
-        </p>
-      )}
+      {result.kind === 'secret' &&
+        (revealed != null ? (
+          <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-all px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg">
+            {revealed === '' ? <span className="italic text-subtle">empty string</span> : revealed}
+          </pre>
+        ) : (
+          <div className="flex items-center gap-1.5 px-2.5 py-2 text-[11px] text-muted">
+            <LockSimpleIcon size={12} aria-hidden className="shrink-0 text-subtle" />
+            <span className="min-w-0 flex-1">Secret, resolved at send time.</span>
+            {onReveal && (
+              <button
+                type="button"
+                onClick={() => void doReveal()}
+                disabled={revealing}
+                className="shrink-0 rounded-control px-1.5 py-0.5 text-[10.5px] font-medium text-accent hover:bg-accent-soft disabled:opacity-50"
+              >
+                {revealing ? 'Revealing…' : 'Reveal'}
+              </button>
+            )}
+          </div>
+        ))}
 
       {result.kind === 'pending' && (
         <p className="px-2.5 py-2 text-[11px] text-muted">
