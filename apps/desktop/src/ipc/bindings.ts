@@ -336,6 +336,22 @@ async deleteSecret(vaultId: string, key: string, variant: string) : Promise<Resu
 }
 },
 /**
+ * Convert a secret key back to a plaintext key. Each `Secret` cell's stored
+ * value is inlined into the vault document (read from the keychain here,
+ * Rust-side) and the keychain copies are then purged; the settled, now
+ * plaintext vault comes back. The value never crosses to the frontend *as a
+ * secret* — only as the post-conversion plain value — so invariant #8 holds.
+ * A deliberate, dialog-gated user action (VaultEditor).
+ */
+async demoteSecretKey(vaultPath: string, vault: Vault, key: string) : Promise<Result<VaultFile, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("demote_secret_key", { vaultPath, vault, key }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Reveal a reference's resolved value for the active (vault, variant) — the
  * sanctioned, explicit exception to invariant #8 (secrets never reach the
  * frontend). Only ever called by a deliberate user "Reveal" gesture in the

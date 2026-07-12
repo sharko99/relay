@@ -65,6 +65,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::delete_vault,
         ipc::set_secret,
         ipc::delete_secret,
+        ipc::demote_secret_key,
         ipc::reveal_secret,
         ipc::resolve_env_preview,
         ipc::record_response,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/design-system/cn';
-import { XIcon } from '@/design-system/icons';
+import { LockOpenIcon, LockSimpleIcon, XIcon } from '@/design-system/icons';
 import { OverlayModal } from '@/design-system/OverlayModal';
 import type { Cell, CellKind, Variant, Vault, VaultKey } from '@/ipc';
 import { commands } from '@/ipc';
@@ -18,6 +18,7 @@ export function VaultEditor() {
   const activeVaultPath = useVaults((s) => s.activeVaultPath);
   const closeEditor = useVaults((s) => s.closeEditor);
   const persistVault = useVaults((s) => s.persistVault);
+  const demoteSecretKey = useVaults((s) => s.demoteSecretKey);
   const createVault = useVaults((s) => s.createVault);
   const deleteVault = useVaults((s) => s.deleteVault);
 
@@ -74,6 +75,39 @@ export function VaultEditor() {
         })
         .catch(() => {});
     }, 300);
+  };
+
+  // Turn a secret key back into a plaintext one: its keychain values are
+  // written into the vault file. Gated behind a warning — this crosses secrets
+  // onto disk — and run Rust-side, so the values move keychain → disk without
+  // ever surfacing in the frontend as live secrets.
+  const demoteKey = async (keyName: string) => {
+    if (!editingPath || !vault) return;
+    const ok = await confirmDialog({
+      title: `Store "${keyName}" as plaintext?`,
+      message: 'Its value moves out of the Keychain and is saved to the vault file as plaintext.',
+      confirmLabel: 'Write to disk',
+      danger: true,
+    });
+    if (!ok) return;
+    // The confirm modal blocked edits, so `vault` is still the latest copy. A
+    // pending debounced save would carry the pre-demote (secret) cells — cancel
+    // it; `working` holds those edits and the demote persists them.
+    const working = vault;
+    clearTimeout(saveTimer.current);
+    saveChain.current = saveChain.current
+      .then(async () => {
+        const target = savePath.current;
+        if (!target) return;
+        const settled = await demoteSecretKey(target, working, keyName);
+        if (settled.path !== target) {
+          savePath.current = settled.path;
+          followingRename.current = true;
+          setEditingPath(settled.path);
+        }
+        setVault(settled.vault);
+      })
+      .catch(() => {});
   };
 
   return (
@@ -182,7 +216,7 @@ export function VaultEditor() {
           ) : mode === 'oauth' && editingPath ? (
             <OauthView key={vault.id} vaultPath={editingPath} vault={vault} onChange={update} />
           ) : (
-            <Matrix vaultId={vault.id} vault={vault} onChange={update} />
+            <Matrix vaultId={vault.id} vault={vault} onChange={update} onDemote={demoteKey} />
           ))}
       </div>
     </OverlayModal>
@@ -250,10 +284,13 @@ function Matrix({
   vaultId,
   vault,
   onChange,
+  onDemote,
 }: {
   vaultId: string;
   vault: Vault;
   onChange: (vault: Vault) => void;
+  /** Turn a secret key back to plaintext (dialog-gated, values written to disk). */
+  onDemote: (keyName: string) => void;
 }) {
   const setVariant = (id: string, patch: Partial<Variant>) =>
     onChange({
@@ -289,17 +326,15 @@ function Matrix({
 
   const toggleSecret = (index: number) => {
     const key = vault.keys[index];
-    const becomingSecret = !key.secret;
-    if (!becomingSecret) {
-      for (const c of key.cells.filter((c) => c.kind.type === 'secret')) {
-        void commands.deleteSecret(vaultId, key.key, c.variant);
-      }
+    if (key.secret) {
+      // secret → plaintext writes the stored values to disk: dialog-gated and
+      // resolved Rust-side (it needs the keychain), so it goes through onDemote.
+      onDemote(key.key);
+      return;
     }
-    // Drop cells whose mode no longer applies (values ⇄ secrets aren't carried over).
-    const cells = key.cells.filter((c) =>
-      becomingSecret ? c.kind.type !== 'value' : c.kind.type !== 'secret',
-    );
-    setKey(index, { secret: becomingSecret, cells });
+    // plaintext → secret: existing plaintext values aren't carried into the
+    // keychain, so drop the value cells.
+    setKey(index, { secret: true, cells: key.cells.filter((c) => c.kind.type !== 'value') });
   };
 
   const addKey = () =>
@@ -380,13 +415,17 @@ function Matrix({
                   <button
                     type="button"
                     onClick={() => toggleSecret(ki)}
-                    title={key.secret ? 'Secret (in Keychain)' : 'Make secret'}
+                    title={key.secret ? 'Make plaintext' : 'Make secret'}
                     className={cn(
-                      'text-xs',
+                      'flex size-5 shrink-0 items-center justify-center rounded-control hover:bg-surface-2',
                       key.secret ? 'text-accent' : 'text-subtle hover:text-muted',
                     )}
                   >
-                    {key.secret ? '🔒' : '○'}
+                    {key.secret ? (
+                      <LockSimpleIcon size={13} aria-hidden />
+                    ) : (
+                      <LockOpenIcon size={13} aria-hidden />
+                    )}
                   </button>
                   <input
                     value={key.key}
