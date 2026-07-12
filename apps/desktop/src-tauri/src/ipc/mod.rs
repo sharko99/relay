@@ -482,6 +482,18 @@ pub fn delete_secret(vault_id: String, key: String, variant: String) -> AppResul
     vault::secret::delete(&vault_id, &key, &variant)
 }
 
+/// Reveal a reference's resolved value for the active (vault, variant) — the
+/// sanctioned, explicit exception to invariant #8 (secrets never reach the
+/// frontend). Only ever called by a deliberate user "Reveal" gesture in the
+/// peek card; resolves exactly what a send would substitute, so an OAuth
+/// token key returns its access token. Never used in suggestion pools,
+/// clipboards, logs, reports, or the normal resolution path.
+#[tauri::command]
+#[specta::specta]
+pub fn reveal_secret(vault_path: String, variant_id: String, key: String) -> AppResult<Option<String>> {
+    Ok(vault_store::resolve_env(&PathBuf::from(vault_path), &variant_id)?.remove(&key))
+}
+
 /// Resolved variables for the active (vault, variant), with secrets masked.
 #[tauri::command]
 #[specta::specta]

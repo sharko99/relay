@@ -26,6 +26,7 @@ import {
 } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef, useState } from 'react';
+import { revealActiveSecret } from '@/stores/vaults';
 import { RefPeekPopover, type RefPeekResult } from './RefPeek';
 
 /** Syntax colors mapped onto Relay's semantic tokens (theme-reactive via CSS vars). */
@@ -287,6 +288,7 @@ export function CodeEditor({
           result={peek(peeking.path)}
           anchor={peeking.anchor}
           onClose={() => setPeeking(null)}
+          onReveal={revealActiveSecret}
         />
       )}
     </>

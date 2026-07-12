@@ -4,6 +4,7 @@ import { peekActiveRef } from '@/stores/refPeek';
 import {
   addKeyToActiveVault,
   matchVaultKeysByValue,
+  revealActiveSecret,
   suggestKeyName,
   useVaults,
 } from '@/stores/vaults';
@@ -379,6 +380,7 @@ export function VarInput({
           result={peekActiveRef(peeking)}
           anchor={anchor}
           onClose={() => setPeeking(null)}
+          onReveal={revealActiveSecret}
         />
       )}
     </div>

@@ -71,7 +71,13 @@ system) degrades the whole app, not just itself.
 8. **Secrets invariant (hard rule)** — vault secrets never reach the
    frontend. They resolve Rust-side at send time, are redacted (`•••••`)
    from reports, show as "secret" in peeks, and must never enter suggestion
-   pools, clipboards, logs, or future undo snapshots.
+   pools, clipboards, logs, or future undo snapshots. **One sanctioned
+   exception:** the peek card's explicit "Reveal" button (`reveal_secret`
+   command → `revealActiveSecret`) fetches a single secret's resolved value
+   on a deliberate user gesture, held transiently in that card only. This is
+   the *only* path secrets may cross; never widen it — no automatic reveal,
+   no reveal in pools/reports/logs/clipboards (the user may still copy a
+   value they chose to reveal).
 
 9. **IPC bindings** — `src/ipc/bindings.ts` is generated (tauri-specta).
    Never hand-edit; add commands in `ipc/mod.rs`, register in `lib.rs`
