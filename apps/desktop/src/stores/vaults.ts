@@ -39,7 +39,13 @@ export function activeEnv(): EnvRef | null {
 export function activeVaultKeys(): string[] {
   const { vaults, activeVaultPath } = useVaults.getState();
   const active = vaults.find((v) => v.path === activeVaultPath);
-  return active ? active.vault.keys.map((k) => k.key) : [];
+  if (!active) return [];
+  const keys = active.vault.keys.map((k) => k.key);
+  // The OAuth token key is virtual (declared in `oauth`, not a keys row) but is
+  // a real reference source: requests use {{tokenKey}}.
+  const tokenKey = active.vault.oauth?.tokenKey;
+  if (tokenKey && !keys.includes(tokenKey)) keys.push(tokenKey);
+  return keys;
 }
 
 /** Resolve a key's literal value under a variant (inherit/default rules);
@@ -80,7 +86,11 @@ export function peekVaultKey(
   if (!sel) return null;
   const { vault, variantId } = sel;
   const key = vault.keys.find((k) => k.key === name);
-  if (!key) return null;
+  if (!key) {
+    // The virtual OAuth token key resolves as a keychain secret.
+    if (vault.oauth?.tokenKey === name) return { kind: 'secret' };
+    return null;
+  }
   if (key.secret) return { kind: 'secret' };
   const value = resolveLiteral(vault, key, variantId, new Set());
   if (value == null) return null;

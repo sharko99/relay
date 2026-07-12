@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { CheckIcon } from '@/design-system/icons';
+import { VarInput } from '@/design-system/VarInput';
 import type { HttpRequest, KeyValue, RequestOptions } from '@/ipc';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueEditor } from './KeyValueEditor';
@@ -84,7 +85,9 @@ export function RequestTabs({
             onChange={(body) => onChange({ ...request, body })}
           />
         )}
-        {tab === 'auth' && <AuthEditor request={request} onChange={onChange} />}
+        {tab === 'auth' && (
+          <AuthEditor request={request} extraVars={extraVars} onChange={onChange} />
+        )}
         {tab === 'options' && <OptionsEditor request={request} onChange={onChange} />}
       </div>
     </div>
@@ -268,9 +271,11 @@ type AuthKind = 'none' | 'bearer' | 'basic' | 'apikey';
 
 function AuthEditor({
   request,
+  extraVars,
   onChange,
 }: {
   request: HttpRequest;
+  extraVars?: string[];
   onChange: (request: HttpRequest) => void;
 }) {
   const auth = currentAuth(request.headers);
@@ -373,12 +378,14 @@ function AuthEditor({
       )}
 
       {kind === 'bearer' && (
-        <input
+        <VarInput
           value={auth.raw}
           spellCheck={false}
-          placeholder="Token"
-          onChange={(e) => setHeaders(`Bearer ${e.target.value}`)}
-          className="w-full rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
+          placeholder="Token or {{reference}}"
+          allowExtract={false}
+          extraSuggestions={extraVars}
+          onChange={(v) => setHeaders(`Bearer ${v}`)}
+          inputClassName="w-full rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
         />
       )}
 
