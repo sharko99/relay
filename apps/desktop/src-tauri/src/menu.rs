@@ -52,6 +52,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .quit()
         .build()?;
 
+    let import = SubmenuBuilder::new(app, "Import")
+        .text("import-postman", "Postman Collection…")
+        .text("import-openapi", "OpenAPI Spec…")
+        .text("import-bruno", "Bruno Collection…")
+        .build()?;
+
     let file = SubmenuBuilder::new(app, "File")
         .text("new-request", "New Request")
         .text("new-folder", "New Folder")
@@ -60,9 +66,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .text("open-workspace", "Open Workspace…")
         .text("new-workspace", "New Workspace…")
         .separator()
-        .text("import-postman", "Import Postman Collection…")
-        .text("import-openapi", "Import OpenAPI Spec…")
-        .text("import-bruno", "Import Bruno Collection…")
+        .item(&import)
         .separator()
         .text("reload-editor", "Reload from Disk")
         .build()?;
