@@ -91,6 +91,39 @@ async exportVaultEnv(vaultPath: string, variantId: string, dest: string) : Promi
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Run the vault's configured OAuth flow for one variant and store the token.
+ */
+async oauthBegin(vaultPath: string, variantId: string) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oauth_begin", { vaultPath, variantId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Abort a waiting browser sign-in.
+ */
+async oauthCancel() : Promise<void> {
+    await TAURI_INVOKE("oauth_cancel");
+},
+async oauthStatus(vaultPath: string, variantId: string) : Promise<Result<OauthStatus, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oauth_status", { vaultPath, variantId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async oauthClear(vaultPath: string, variantId: string) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("oauth_clear", { vaultPath, variantId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async exportCurl(request: HttpRequest) : Promise<string> {
     return await TAURI_INVOKE("export_curl", { request });
 },
@@ -903,6 +936,36 @@ export type MultipartField = { name: string;
  */
 value: string; filePath: string | null; contentType: string | null; enabled?: boolean }
 /**
+ * OAuth2 provider settings, vault-scoped. The client secret (when a flow
+ * needs one) lives as an ordinary secret key named by `clientSecretKey`.
+ */
+export type OauthConfig = { 
+/**
+ * "authorizationCode" (browser + PKCE) or "clientCredentials".
+ */
+flow: string; authUrl?: string; tokenUrl: string; clientId?: string; scopes?: string[]; 
+/**
+ * Vault key the access token fills; requests use {{<tokenKey>}}.
+ */
+tokenKey?: string; 
+/**
+ * Vault secret key holding the client secret, when the provider wants one.
+ */
+clientSecretKey?: string | null; 
+/**
+ * Fixed loopback port for providers that require exact redirect URIs.
+ */
+redirectPort?: number | null; 
+/**
+ * Extra parameters passed to both endpoints (audience, tenant, ...).
+ */
+params?: Partial<{ [key in string]: string }> | null }
+export type OauthStatus = { 
+/**
+ * none | valid | expired
+ */
+state: string; expiresAt: number | null }
+/**
  * The request body. Adjacently tagged so TypeScript gets a clean discriminated
  * union: `{ type: "json", value: { text } }`, etc.
  */
@@ -1126,7 +1189,12 @@ export type Variant = { id: string; name: string;
  * The fallback column. Exactly one variant should carry this.
  */
 isDefault: boolean }
-export type Vault = { schemaVersion: number; id: string; name: string; variants: Variant[]; keys: VaultKey[] }
+export type Vault = { schemaVersion: number; id: string; name: string; variants: Variant[]; keys: VaultKey[]; 
+/**
+ * Optional OAuth2 provider config; tokens fill `tokenKey` in the
+ * keychain per variant (see `crate::oauth`). Never holds secrets.
+ */
+oauth?: OauthConfig | null }
 /**
  * A vault paired with the file it lives in.
  */

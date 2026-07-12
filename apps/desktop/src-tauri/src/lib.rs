@@ -13,6 +13,7 @@ mod import;
 mod ipc;
 mod mcp;
 mod menu;
+mod oauth;
 mod routine;
 mod storage;
 mod util;
@@ -36,6 +37,10 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::import_bruno,
         ipc::export_postman,
         ipc::export_vault_env,
+        ipc::oauth_begin,
+        ipc::oauth_cancel,
+        ipc::oauth_status,
+        ipc::oauth_clear,
         ipc::export_curl,
         ipc::open_default_workspace,
         ipc::open_workspace,
@@ -134,6 +139,7 @@ pub fn run() {
         .manage(ipc::PendingInput::default())
         .manage(watch::WatcherState::default())
         .manage(webhook::WebhookState::default())
+        .manage(oauth::OauthCancel::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);

@@ -59,6 +59,42 @@ pub struct Vault {
     pub name: String,
     pub variants: Vec<Variant>,
     pub keys: Vec<VaultKey>,
+    /// Optional OAuth2 provider config; tokens fill `tokenKey` in the
+    /// keychain per variant (see `crate::oauth`). Never holds secrets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<OauthConfig>,
+}
+
+/// OAuth2 provider settings, vault-scoped. The client secret (when a flow
+/// needs one) lives as an ordinary secret key named by `clientSecretKey`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OauthConfig {
+    /// "authorizationCode" (browser + PKCE) or "clientCredentials".
+    pub flow: String,
+    #[serde(default)]
+    pub auth_url: String,
+    pub token_url: String,
+    #[serde(default)]
+    pub client_id: String,
+    #[serde(default)]
+    pub scopes: Vec<String>,
+    /// Vault key the access token fills; requests use {{<tokenKey>}}.
+    #[serde(default = "default_token_key")]
+    pub token_key: String,
+    /// Vault secret key holding the client secret, when the provider wants one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_secret_key: Option<String>,
+    /// Fixed loopback port for providers that require exact redirect URIs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirect_port: Option<u16>,
+    /// Extra parameters passed to both endpoints (audience, tenant, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<std::collections::BTreeMap<String, String>>,
+}
+
+fn default_token_key() -> String {
+    "token".into()
 }
 
 impl Vault {
@@ -80,6 +116,7 @@ impl Vault {
                 },
             ],
             keys: Vec::new(),
+            oauth: None,
         }
     }
 
