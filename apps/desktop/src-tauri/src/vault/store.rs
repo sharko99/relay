@@ -140,6 +140,32 @@ pub fn preview(path: &Path, variant_id: &str) -> AppResult<Vec<(String, Option<S
     Ok(out)
 }
 
+/// Convert a secret key to a plaintext key: every `Secret` cell is rewritten
+/// with its stored value inlined (fetched via `get`), and the key is marked
+/// non-secret. `Inherit`/unset cells are left untouched — inheritance works the
+/// same for plaintext. The value moves keychain → disk here, Rust-side; the
+/// returned vault is already plaintext, so the frontend only ever sees the
+/// post-conversion plain value (never a live secret), keeping invariant #8
+/// intact. The caller persists the vault and purges the keychain copies. A
+/// deliberate, user-confirmed action — the counterpart to making a key secret.
+pub fn demote_secret(
+    mut vault: Vault,
+    key_name: &str,
+    get: &dyn Fn(&str, &str, &str) -> Option<String>,
+) -> Vault {
+    let vault_id = vault.id.clone();
+    if let Some(key) = vault.keys.iter_mut().find(|k| k.key == key_name && k.secret) {
+        for cell in &mut key.cells {
+            if matches!(cell.kind, CellKind::Secret) {
+                let value = get(&vault_id, key_name, &cell.variant).unwrap_or_default();
+                cell.kind = CellKind::Value { value };
+            }
+        }
+        key.secret = false;
+    }
+    vault
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +196,44 @@ mod tests {
         delete(&path).unwrap();
         assert!(!path.exists());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn demote_secret_inlines_stored_values() {
+        let mut vault = Vault::new("Env");
+        let dev = vault.variants[0].id.clone();
+        let prod = vault.variants[1].id.clone();
+        vault.keys.push(VaultKey {
+            key: "apiKey".into(),
+            secret: true,
+            cells: vec![
+                Cell { variant: dev.clone(), kind: CellKind::Secret },
+                Cell { variant: prod.clone(), kind: CellKind::Inherit { from: dev.clone() } },
+            ],
+        });
+
+        let stored: HashMap<String, String> = [(dev.clone(), "dev-token".to_string())].into();
+        let demoted = demote_secret(vault, "apiKey", &|_, _, var| stored.get(var).cloned());
+
+        let key = &demoted.keys[0];
+        assert!(!key.secret);
+        // The secret cell is now a plaintext value pulled from the keychain.
+        assert!(matches!(&key.cell(&dev).unwrap().kind, CellKind::Value { value } if value == "dev-token"));
+        // Inherit cells survive the conversion untouched.
+        assert!(matches!(key.cell(&prod).unwrap().kind, CellKind::Inherit { .. }));
+    }
+
+    #[test]
+    fn demote_secret_ignores_non_secret_keys() {
+        let mut vault = Vault::new("Env");
+        let dev = vault.variants[0].id.clone();
+        vault.keys.push(VaultKey {
+            key: "baseUrl".into(),
+            secret: false,
+            cells: vec![Cell { variant: dev.clone(), kind: CellKind::Value { value: "x".into() } }],
+        });
+        let demoted = demote_secret(vault, "baseUrl", &|_, _, _| Some("leaked".into()));
+        // A plaintext key is left exactly as-is (the getter is never consulted).
+        assert!(matches!(&demoted.keys[0].cell(&dev).unwrap().kind, CellKind::Value { value } if value == "x"));
     }
 }

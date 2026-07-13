@@ -15,6 +15,7 @@ import {
   Keyboard,
   Link,
   Lock,
+  LockUnlocked,
   Magnifer,
   Maximize,
   Play,
@@ -61,6 +62,7 @@ export const KeyboardIcon = solid(Keyboard);
 export const LinkSimpleIcon = solid(Link);
 export const ListChecksIcon = solid(Checklist);
 export const LockSimpleIcon = solid(Lock);
+export const LockOpenIcon = solid(LockUnlocked);
 export const MagnifyingGlassIcon = solid(Magnifer);
 export const PlayIcon = solid(Play);
 export const RefreshIcon = solid(Refresh);

@@ -26,6 +26,10 @@ interface VaultState {
   /** Save a vault; the file follows its name, so the settled file (possibly
    *  moved, name possibly suffixed) comes back for callers to adopt. */
   persistVault: (path: string, vault: Vault) => Promise<VaultFile>;
+  /** Convert a secret key back to plaintext: its keychain values are inlined
+   *  into the vault file on disk (Rust-side) and the keychain copies purged.
+   *  Dialog-gated in the editor; the settled, now non-secret vault comes back. */
+  demoteSecretKey: (path: string, vault: Vault, keyName: string) => Promise<VaultFile>;
 }
 
 /** The active (vault, variant) pair the engine resolves against, if any. */
@@ -286,6 +290,20 @@ export const useVaults = create<VaultState>((set, get) => ({
         activeVaultPath: s.activeVaultPath === path ? saved.path : s.activeVaultPath,
       }));
       if (localStorage.getItem(LS_VAULT) === path) localStorage.setItem(LS_VAULT, saved.path);
+    }
+    return saved;
+  },
+
+  demoteSecretKey: async (path, vault, keyName) => {
+    const saved = unwrap(await commands.demoteSecretKey(path, vault, keyName));
+    // The demoted values are ordinary plaintext now; adopt the settled vault
+    // and its (possibly moved) path, mirroring persistVault's rename handling.
+    set((s) => ({
+      vaults: s.vaults.map((v) => (v.path === path ? saved : v)),
+      activeVaultPath: s.activeVaultPath === path ? saved.path : s.activeVaultPath,
+    }));
+    if (saved.path !== path && localStorage.getItem(LS_VAULT) === path) {
+      localStorage.setItem(LS_VAULT, saved.path);
     }
     return saved;
   },
