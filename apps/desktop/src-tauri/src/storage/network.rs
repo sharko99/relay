@@ -66,6 +66,10 @@ pub struct NetworkSettings {
     /// Extra trusted root CAs (PEM paths), e.g. a corporate TLS-intercepting
     /// proxy's private root. Without trusting it, every HTTPS call fails.
     pub extra_ca_certs: Vec<String>,
+    /// Custom DNS server IP to resolve through (e.g. "1.1.1.1"). `None`/empty
+    /// uses the OS resolver. Only affects direct (non-proxied) requests.
+    #[serde(default)]
+    pub dns: Option<String>,
 }
 
 // ── On-disk store (keyed by workspace root) ───────────────────────────────────
@@ -167,6 +171,8 @@ pub struct NetworkContext {
     pub proxy: Option<ResolvedProxy>,
     pub certs: Vec<ResolvedCert>,
     pub extra_ca_certs: Vec<String>,
+    /// A custom DNS server to resolve through, if the pin parsed to a valid IP.
+    pub dns: Option<std::net::IpAddr>,
 }
 
 /// Load this workspace's settings and resolve its secrets into a send-ready
@@ -188,6 +194,8 @@ pub fn context_for(root: &Path) -> NetworkContext {
             .map(|c| ResolvedCert { host: c.host, path: c.path, format: c.format })
             .collect(),
         extra_ca_certs: settings.extra_ca_certs,
+        // A malformed pin is ignored (falls back to the system resolver).
+        dns: settings.dns.and_then(|s| s.trim().parse().ok()),
     }
 }
 
@@ -248,6 +256,7 @@ mod tests {
                 format: CertFormat::Pem,
             }],
             extra_ca_certs: vec!["/certs/corp-root.pem".into()],
+            dns: Some("1.1.1.1".into()),
         };
         let mut store = NetworkStore::default();
         store.workspaces.insert("/ws".into(), settings.clone());
@@ -257,5 +266,15 @@ mod tests {
         assert_eq!(got.proxy.as_ref().unwrap().url, settings.proxy.unwrap().url);
         assert_eq!(got.client_certs[0].host, "*.bank.example");
         assert_eq!(got.extra_ca_certs, vec!["/certs/corp-root.pem".to_string()]);
+        assert_eq!(got.dns.as_deref(), Some("1.1.1.1"));
+    }
+
+    #[test]
+    fn context_parses_dns_pin_and_ignores_garbage() {
+        let good = NetworkSettings { dns: Some("9.9.9.9".into()), ..Default::default() };
+        // context_for reads from disk; test the parse rule directly instead.
+        assert_eq!(good.dns.as_deref().and_then(|s| s.trim().parse::<std::net::IpAddr>().ok()),
+            Some("9.9.9.9".parse().unwrap()));
+        assert!("not-an-ip".parse::<std::net::IpAddr>().is_err());
     }
 }

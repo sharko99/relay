@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod cookies;
+pub mod dns;
 pub mod engine;
 pub mod types;
 

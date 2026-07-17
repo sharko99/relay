@@ -13,7 +13,7 @@ use reqwest::Method;
 use super::types::{
     HttpRequest, HttpResponse, KeyValue, RequestBody, ResponseBody, Timing,
 };
-use crate::error::{AppError, AppResult};
+use crate::error::{reqwest_message, AppError, AppResult};
 use crate::storage::network::{CertFormat, NetworkContext};
 
 /// Maximum decoded body we hold in memory and hand to the UI (10 MiB).
@@ -96,9 +96,7 @@ fn build_client(req: &HttpRequest, net: &NetworkContext) -> AppResult<reqwest::C
 
     builder = apply_network(builder, req, net)?;
 
-    builder
-        .build()
-        .map_err(|e| AppError::InvalidRequest(e.to_string()))
+    builder.build().map_err(AppError::from)
 }
 
 /// Layer the workspace's machine-local network settings onto the client:
@@ -112,7 +110,7 @@ fn apply_network(
 ) -> AppResult<reqwest::ClientBuilder> {
     if let Some(proxy) = &net.proxy {
         let mut p = reqwest::Proxy::all(&proxy.url)
-            .map_err(|e| AppError::InvalidRequest(format!("invalid proxy url: {e}")))?;
+            .map_err(|e| AppError::InvalidRequest(format!("invalid proxy url: {}", reqwest_message(&e))))?;
         // reqwest owns the bypass matching; join the patterns into its grammar.
         if !proxy.no_proxy.is_empty() {
             p = p.no_proxy(reqwest::NoProxy::from_string(&proxy.no_proxy.join(",")));
@@ -142,7 +140,8 @@ fn apply_network(
                 let identity = match cert.format {
                     CertFormat::Pem => reqwest::Identity::from_pem(&bytes).map_err(|e| {
                         AppError::InvalidRequest(format!(
-                            "invalid client certificate (expected PEM with an unencrypted private key): {e}"
+                            "invalid client certificate (expected PEM with an unencrypted private key): {}",
+                            reqwest_message(&e)
                         ))
                     })?,
                 };
@@ -151,11 +150,20 @@ fn apply_network(
         }
     }
 
+    // Resolve names through a pinned DNS server instead of the OS resolver.
+    // Note: only affects direct requests — an HTTP proxy resolves names itself.
+    if let Some(server) = net.dns {
+        builder = builder.dns_resolver(super::dns::resolver_for(server));
+    }
+
     for path in &net.extra_ca_certs {
         let bytes = std::fs::read(path)
             .map_err(|e| AppError::InvalidRequest(format!("CA certificate '{path}': {e}")))?;
         let certs = reqwest::Certificate::from_pem_bundle(&bytes).map_err(|e| {
-            AppError::InvalidRequest(format!("invalid CA certificate '{path}' (expected PEM): {e}"))
+            AppError::InvalidRequest(format!(
+                "invalid CA certificate '{path}' (expected PEM): {}",
+                reqwest_message(&e)
+            ))
         })?;
         for cert in certs {
             builder = builder.add_root_certificate(cert);
@@ -208,9 +216,7 @@ fn build_request(
     let header_map = build_header_map(&super::auth::effective_headers(req))?;
     builder = builder.headers(header_map);
 
-    builder
-        .build()
-        .map_err(|e| AppError::InvalidRequest(e.to_string()))
+    builder.build().map_err(AppError::from)
 }
 
 fn apply_body(
@@ -513,6 +519,46 @@ mod tests {
             ..Default::default()
         };
         assert!(build_client(&get("https://example.com/".into(), false), &net).is_ok());
+    }
+
+    #[test]
+    fn a_malformed_url_reports_its_real_cause_not_just_builder_error() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        // "GET https://x" (a method pasted into the URL) and a bare host both
+        // fail URL parsing; reqwest buries the reason under "builder error".
+        let err = rt
+            .block_on(send(get("GET https://example.com/".into(), false), &NetworkContext::default()))
+            .unwrap_err();
+        let AppError::InvalidRequest(message) = err else {
+            panic!("expected InvalidRequest, got {err:?}");
+        };
+        eprintln!("malformed-url message: {message}");
+        assert!(
+            message.len() > "builder error".len() && message != "builder error",
+            "message must name the real cause, got {message:?}"
+        );
+    }
+
+    /// Live: a pinned DNS server (Cloudflare) actually resolves the request.
+    /// Ignored by default — it hits the network.
+    #[test]
+    #[ignore = "hits the network"]
+    fn a_pinned_dns_server_resolves_a_live_request() {
+        let net = NetworkContext {
+            dns: Some("1.1.1.1".parse().unwrap()),
+            ..Default::default()
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let resp = rt
+            .block_on(send(get("https://example.com/".into(), false), &net))
+            .unwrap();
+        assert_eq!(resp.status, 200);
     }
 
     /// End-to-end: a configured proxy is actually traversed, not merely built.

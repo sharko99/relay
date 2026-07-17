@@ -135,6 +135,7 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::save_client_cert,
         ipc::delete_client_cert,
         ipc::save_extra_ca_certs,
+        ipc::save_network_dns,
     ])
         .events(collect_events![
             watch::WorkspaceFileChanged,

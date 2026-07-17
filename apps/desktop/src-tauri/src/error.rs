@@ -34,14 +34,35 @@ pub enum AppError {
     Conflict(String),
 }
 
+/// Render a `reqwest::Error` with its full source chain. reqwest's top-level
+/// `Display` is often unhelpfully generic ("builder error"); the actual cause
+/// (bad URL, invalid header, unreadable certificate) lives one or more levels
+/// down in `source()`, which a bare `to_string()` throws away.
+pub fn reqwest_message(err: &reqwest::Error) -> String {
+    use std::error::Error;
+    let mut message = err.to_string();
+    let mut source = err.source();
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        // Skip a cause already echoed in the accumulated message.
+        if !message.contains(&text) {
+            message.push_str(": ");
+            message.push_str(&text);
+        }
+        source = cause.source();
+    }
+    message
+}
+
 impl From<reqwest::Error> for AppError {
     fn from(err: reqwest::Error) -> Self {
+        let message = reqwest_message(&err);
         if err.is_timeout() {
-            AppError::Timeout(err.to_string())
+            AppError::Timeout(message)
         } else if err.is_builder() {
-            AppError::InvalidRequest(err.to_string())
+            AppError::InvalidRequest(message)
         } else {
-            AppError::Network(err.to_string())
+            AppError::Network(message)
         }
     }
 }

@@ -980,6 +980,18 @@ async saveExtraCaCerts(root: string, paths: string[]) : Promise<Result<null, App
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Pin (or clear) the DNS server to resolve through. An empty/blank string
+ * clears it, falling back to the system resolver.
+ */
+async saveNetworkDns(root: string, dns: string | null) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_network_dns", { root, dns }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1236,7 +1248,11 @@ export type MultipartField = { name: string;
  * `value` is sent as a plain text part.
  */
 value: string; filePath: string | null; contentType: string | null; enabled?: boolean }
-export type NetworkSettingsView = { proxy: ProxyView | null; clientCerts: ClientCert[]; extraCaCerts: string[] }
+export type NetworkSettingsView = { proxy: ProxyView | null; clientCerts: ClientCert[]; extraCaCerts: string[]; 
+/**
+ * Pinned DNS server IP, or `None` for the system resolver.
+ */
+dns: string | null }
 /**
  * OAuth2 provider settings, vault-scoped. The client secret (when a flow
  * needs one) lives as an ordinary secret key named by `clientSecretKey`.

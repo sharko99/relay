@@ -312,6 +312,8 @@ pub struct NetworkSettingsView {
     pub proxy: Option<ProxyView>,
     pub client_certs: Vec<ClientCert>,
     pub extra_ca_certs: Vec<String>,
+    /// Pinned DNS server IP, or `None` for the system resolver.
+    pub dns: Option<String>,
 }
 
 /// The non-secret proxy fields the frontend can set.
@@ -349,6 +351,7 @@ pub fn network_settings(root: String) -> NetworkSettingsView {
         }),
         client_certs: settings.client_certs,
         extra_ca_certs: settings.extra_ca_certs,
+        dns: settings.dns,
     }
 }
 
@@ -424,6 +427,17 @@ pub fn save_extra_ca_certs(root: String, paths: Vec<String>) -> AppResult<()> {
     let root = PathBuf::from(root);
     let mut settings = network::load(&root);
     settings.extra_ca_certs = paths;
+    network::save(&root, &settings)
+}
+
+/// Pin (or clear) the DNS server to resolve through. An empty/blank string
+/// clears it, falling back to the system resolver.
+#[tauri::command]
+#[specta::specta]
+pub fn save_network_dns(root: String, dns: Option<String>) -> AppResult<()> {
+    let root = PathBuf::from(root);
+    let mut settings = network::load(&root);
+    settings.dns = dns.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     network::save(&root, &settings)
 }
 

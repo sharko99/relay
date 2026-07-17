@@ -1,12 +1,14 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useState } from 'react';
-import { GlobeIcon, ShieldCheckIcon } from '@/design-system/icons';
+import { GlobeIcon, ShieldCheckIcon, WarningCircleIcon } from '@/design-system/icons';
 import { OverlayModal } from '@/design-system/OverlayModal';
 import type { ClientCert, ProxyInput, SecretUpdate } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useToast } from '@/stores/toast';
 import { useUI } from '@/stores/ui';
 import { useWorkspace } from '@/stores/workspace';
+import { DnsCombobox } from './DnsCombobox';
+import { isIpAddress } from './dnsPresets';
 
 // Machine-local network settings for the active workspace: an HTTP(S)/SOCKS
 // proxy, mTLS client certificates, and extra trusted CA roots. These never enter
@@ -41,6 +43,9 @@ export function NetworkSettings() {
   const [certs, setCerts] = useState<ClientCert[]>([]);
   const [caCerts, setCaCerts] = useState<string[]>([]);
 
+  const [dnsEnabled, setDnsEnabled] = useState(false);
+  const [dns, setDns] = useState('');
+
   const load = useCallback(async () => {
     if (!root) return;
     const s = await commands.networkSettings(root);
@@ -53,32 +58,44 @@ export function NetworkSettings() {
     setClearPassword(false);
     setCerts(s.clientCerts);
     setCaCerts(s.extraCaCerts);
+    setDnsEnabled(s.dns != null);
+    setDns(s.dns ?? '');
   }, [root]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // Turning the proxy off clears it on disk right away (so there's nothing to
+  // "Save"), but keeps the typed fields around in case it's toggled back on.
+  const disableProxy = async () => {
+    setProxyEnabled(false);
+    setHasPassword(false);
+    setClearPassword(false);
+    if (!root) return;
+    try {
+      unwrap(await commands.saveNetworkProxy(root, null, { type: 'keep' }));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const saveProxy = async () => {
     if (!root) return;
-    let proxy: ProxyInput | null = null;
-    let secret: SecretUpdate = { type: 'keep' };
-    if (proxyEnabled) {
-      if (!url.trim()) {
-        toast('Proxy URL required');
-        return;
-      }
-      proxy = {
-        url: url.trim(),
-        noProxy: noProxy.split(/[\s,]+/).filter(Boolean),
-        username: username.trim() || null,
-      };
-      secret = clearPassword
-        ? { type: 'clear' }
-        : password
-          ? { type: 'set', value: password }
-          : { type: 'keep' };
+    if (!url.trim()) {
+      toast('Proxy URL required');
+      return;
     }
+    const proxy: ProxyInput = {
+      url: url.trim(),
+      noProxy: noProxy.split(/[\s,]+/).filter(Boolean),
+      username: username.trim() || null,
+    };
+    const secret: SecretUpdate = clearPassword
+      ? { type: 'clear' }
+      : password
+        ? { type: 'set', value: password }
+        : { type: 'keep' };
     try {
       unwrap(await commands.saveNetworkProxy(root, proxy, secret));
       toast('Proxy saved');
@@ -137,6 +154,29 @@ export function NetworkSettings() {
     await saveCa([...caCerts, path]);
   };
 
+  const persistDns = async (value: string) => {
+    if (!root) return;
+    try {
+      unwrap(await commands.saveNetworkDns(root, value.trim() || null));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const onDnsChange = (value: string) => {
+    setDns(value);
+    // Persist once it's a valid IP (or cleared); stay quiet on partial input.
+    if (value.trim() === '' || isIpAddress(value)) void persistDns(value);
+  };
+
+  const toggleDns = (on: boolean) => {
+    setDnsEnabled(on);
+    if (!on) {
+      setDns('');
+      void persistDns('');
+    }
+  };
+
   return (
     <OverlayModal
       onClose={closeNetwork}
@@ -165,7 +205,10 @@ export function NetworkSettings() {
               <input
                 type="checkbox"
                 checked={proxyEnabled}
-                onChange={(e) => setProxyEnabled(e.target.checked)}
+                onChange={(e) => {
+                  if (e.target.checked) setProxyEnabled(true);
+                  else void disableProxy();
+                }}
               />
               Enabled
             </label>
@@ -223,15 +266,47 @@ export function NetworkSettings() {
             </div>
           )}
 
-          <div className="pl-6">
-            <button
-              type="button"
-              onClick={() => void saveProxy()}
-              className="rounded-control bg-accent px-3 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
-            >
-              Save proxy
-            </button>
-          </div>
+          {proxyEnabled && (
+            <div className="pl-6">
+              <button
+                type="button"
+                onClick={() => void saveProxy()}
+                className="rounded-control bg-accent px-3 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
+              >
+                Save proxy
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* ── Custom DNS ────────────────────────────────────────────── */}
+        <section className="space-y-3 border-t border-border pt-5">
+          <header className="flex items-center gap-2">
+            <h3 className="text-xs font-semibold text-fg">Custom DNS</h3>
+            <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
+              <input
+                type="checkbox"
+                checked={dnsEnabled}
+                onChange={(e) => toggleDns(e.target.checked)}
+              />
+              Enabled
+            </label>
+          </header>
+
+          {dnsEnabled && (
+            <div className="space-y-1.5 pl-6">
+              <DnsCombobox value={dns} onChange={onDnsChange} />
+              {dns.trim() !== '' && !isIpAddress(dns) && (
+                <div className="flex items-center gap-1.5 text-[11px] text-status-client-error">
+                  <WarningCircleIcon className="size-3.5 shrink-0" />
+                  <span>Not a valid IP address</span>
+                </div>
+              )}
+              <p className="text-[11px] text-subtle">
+                Resolves direct requests through this server. A proxy does its own DNS.
+              </p>
+            </div>
+          )}
         </section>
 
         {/* ── Client certificates (mTLS) ────────────────────────────── */}
