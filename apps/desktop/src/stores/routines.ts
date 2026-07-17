@@ -8,64 +8,19 @@ import {
 } from '@/features/routines/ops';
 import type { Routine, RoutineConfig, RoutineNode, Step } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
+import {
+  baseOf,
+  childrenOf,
+  dirOf,
+  findLeafById,
+  findNode,
+  movesRemapper,
+  pathRemapper,
+  remapPaths,
+  targetPaths,
+} from './tree';
 import { useWebhook } from './webhook';
 import { useWorkspace } from './workspace';
-
-/** Walk the routine tree, returning the first node whose path matches. */
-function findNode(tree: RoutineNode[], path: string): RoutineNode | null {
-  for (const node of tree) {
-    if (node.path === path) return node;
-    if (node.kind === 'folder') {
-      const hit = findNode(node.children, path);
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
-
-const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/'));
-const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-
-/** Path remapper for a node that moved from `from` to `to` — covers the node
- *  itself and, for folders, everything underneath it. */
-const pathRemapper = (from: string, to: string) => (p: string | null) =>
-  p === from ? to : p?.startsWith(`${from}/`) ? to + p.slice(from.length) : p;
-
-/** Apply a remapper to the expanded-folders map so open folders stay open. */
-function remapExpanded(
-  expanded: Record<string, boolean>,
-  remap: (p: string | null) => string | null,
-): Record<string, boolean> {
-  return Object.fromEntries(Object.entries(expanded).map(([k, v]) => [remap(k) ?? k, v]));
-}
-
-/** The path-holding fields a move/rename must remap (the open routine follows
- *  its file, so `openPath` is remapped too). Spread into the state update. */
-function remapPaths(
-  s: Pick<RoutinesState, 'selectedPaths' | 'anchorPath' | 'openPath' | 'expanded'>,
-  remap: (p: string | null) => string | null,
-) {
-  return {
-    selectedPaths: s.selectedPaths.map((p) => remap(p) ?? p),
-    anchorPath: remap(s.anchorPath),
-    openPath: remap(s.openPath),
-    expanded: remapExpanded(s.expanded, remap),
-  };
-}
-
-/** Normalize a one-or-many path argument to a de-duplicated top-level set — a
- *  folder already carries its descendants, so operating on both double-acts. */
-function targetPaths(target: string | string[]): string[] {
-  const paths = typeof target === 'string' ? [target] : target;
-  return paths.filter((p) => !paths.some((q) => q !== p && p.startsWith(`${q}/`)));
-}
-
-/** The displayed children of a directory (top level = the tree itself). */
-function childrenOf(tree: RoutineNode[], dir: string, routinesRoot: string): RoutineNode[] {
-  if (dir === routinesRoot) return tree;
-  const node = findNode(tree, dir);
-  return node?.kind === 'folder' ? node.children : [];
-}
 
 /** Hand the main view + sidebar focus over to a routine (open/create/duplicate)
  *  — clears the open request, the requests-tree selection, and the webhook panel. */
@@ -113,6 +68,9 @@ interface RoutinesState {
   remove: (target: string | string[]) => Promise<void>;
   /** Re-read the open routine from disk (e.g. after reference detaching). */
   refreshOpen: () => Promise<void>;
+  /** After an undo/redo rewrote files: follow the open routine's id to its
+   *  current path (or close if gone) and drop dead selection paths. */
+  reconcile: () => Promise<void>;
 
   toggleFolder: (path: string) => void;
   /** Move one or many routines/folders into `newParentDir`. */
@@ -244,14 +202,8 @@ export const useRoutines = create<RoutinesState>((set, get) => ({
     await get().save();
     const afterOpen = get().openPath;
     const roots = targetPaths(target).map((p) => (p === before ? (afterOpen ?? p) : p));
-    const created: string[] = [];
-    for (const p of roots) {
-      try {
-        created.push(unwrap(await commands.duplicateRoutine(p)).path);
-      } catch {
-        // Skip a routine that vanished mid-batch.
-      }
-    }
+    // One command, one undo transaction; vanished sources are skipped Rust-side.
+    const created = unwrap(await commands.duplicateRoutines(roots)).map((c) => c.path);
     await get().load();
     const { useRun } = await import('./run');
     if (created.length === 1) {
@@ -268,13 +220,8 @@ export const useRoutines = create<RoutinesState>((set, get) => ({
   remove: async (target) => {
     const roots = targetPaths(target);
     if (roots.length === 0) return;
-    for (const p of roots) {
-      try {
-        unwrap(await commands.deleteRoutine(p));
-      } catch {
-        // Already gone (e.g. a parent folder in the same batch removed it).
-      }
-    }
+    // One command, one undo transaction; already-gone paths are skipped Rust-side.
+    unwrap(await commands.deleteRoutines(roots));
     await get().load();
     set((s) => {
       const gone = (p: string) => roots.some((r) => p === r || p.startsWith(`${r}/`));
@@ -299,29 +246,38 @@ export const useRoutines = create<RoutinesState>((set, get) => ({
     }
   },
 
+  reconcile: async () => {
+    const { tree, openPath, openRoutine } = get();
+    const live = (p: string | null) => p != null && findNode(tree, p) != null;
+    set((s) => ({
+      selectedPaths: s.selectedPaths.filter(live),
+      anchorPath: live(s.anchorPath) ? s.anchorPath : null,
+      renamingPath: live(s.renamingPath) ? s.renamingPath : null,
+    }));
+    if (!openPath || !openRoutine) return;
+    if (live(openPath)) {
+      await get().refreshOpen();
+      return;
+    }
+    const relocated = findLeafById(tree, openRoutine.id);
+    if (relocated) {
+      set({ openPath: relocated.path });
+      await get().refreshOpen();
+    } else {
+      get().close();
+    }
+  },
+
   toggleFolder: (path) => set((s) => ({ expanded: { ...s.expanded, [path]: !s.expanded[path] } })),
 
   moveNode: async (target, newParentDir) => {
     const roots = targetPaths(target);
     if (roots.length === 0) return;
-    const moves: [string, string][] = [];
-    for (const p of roots) {
-      try {
-        moves.push([p, unwrap(await commands.moveRoutineNode(p, newParentDir))]);
-      } catch {
-        // Invalid move (e.g. a folder into its own subtree) — skip it.
-      }
-    }
+    // One command, one undo transaction; invalid moves (a folder into its
+    // own subtree) are skipped Rust-side and simply absent from the result.
+    const moves = unwrap(await commands.moveRoutineNodes(roots, newParentDir));
     await get().load();
-    const remap = (p: string | null): string | null => {
-      if (p == null) return null;
-      for (const [from, to] of moves) {
-        if (p === from) return to;
-        if (p.startsWith(`${from}/`)) return to + p.slice(from.length);
-      }
-      return p;
-    };
-    set((s) => ({ ...remapPaths(s, remap), dropTarget: null }));
+    set((s) => ({ ...remapPaths(s, movesRemapper(moves)), dropTarget: null }));
   },
 
   reorder: async (dragged, target, pos) => {
@@ -336,28 +292,30 @@ export const useRoutines = create<RoutinesState>((set, get) => ({
       return;
     }
     const dir = dirOf(target);
-    try {
-      // Crossing directories: move first, then place at the drop position.
-      let moved = dragged;
-      if (dirOf(dragged) !== dir) {
-        moved = unwrap(await commands.moveRoutineNode(dragged, dir));
+    // Crossing directories: move first, then place at the drop position.
+    let moved = dragged;
+    if (dirOf(dragged) !== dir) {
+      const [move] = unwrap(await commands.moveRoutineNodes([dragged], dir));
+      if (!move) {
+        // Invalid move (e.g. folder into its own subtree) — leave things as-is.
+        set(clear);
+        return;
       }
-      // The displayed tree already reflects the effective order; rebuild the
-      // sibling list around the drop point and persist it wholesale.
-      const names = childrenOf(get().tree, dir, root)
-        .map((n) => baseOf(n.path))
-        .filter((n) => n !== baseOf(dragged) && n !== baseOf(moved));
-      const at = names.indexOf(baseOf(target));
-      const insertAt = at === -1 ? names.length : pos === 'before' ? at : at + 1;
-      names.splice(insertAt, 0, baseOf(moved));
-      unwrap(await commands.setRoutineOrder(dir, names));
-      await get().load();
-      if (moved !== dragged) {
-        const remap = pathRemapper(dragged, moved);
-        set((s) => remapPaths(s, remap));
-      }
-    } catch {
-      // Invalid move (e.g. folder into its own subtree) — leave things as-is.
+      moved = move.to;
+    }
+    // The displayed tree already reflects the effective order; rebuild the
+    // sibling list around the drop point and persist it wholesale.
+    const names = childrenOf(get().tree, dir, root)
+      .map((n) => baseOf(n.path))
+      .filter((n) => n !== baseOf(dragged) && n !== baseOf(moved));
+    const at = names.indexOf(baseOf(target));
+    const insertAt = at === -1 ? names.length : pos === 'before' ? at : at + 1;
+    names.splice(insertAt, 0, baseOf(moved));
+    unwrap(await commands.setRoutineOrder(dir, names));
+    await get().load();
+    if (moved !== dragged) {
+      const remap = pathRemapper(dragged, moved);
+      set((s) => remapPaths(s, remap));
     }
     set(clear);
   },

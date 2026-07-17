@@ -10,6 +10,9 @@ export interface Toast {
   /** Optional action rendered as an accent button; dismisses when run. */
   actionLabel?: string;
   action?: () => void;
+  /** Optional alternatives behind a caret next to the action (split button);
+   *  each dismisses when run. Only rendered alongside an action. */
+  menu?: { label: string; run: () => void }[];
 }
 
 interface ToastState {

@@ -22,6 +22,7 @@ const DEFAULT_NAMES: Record<Step['kind'], string> = {
   select: 'Select',
   prompt: 'Ask',
   condition: 'If',
+  assert: 'Assert',
 };
 
 interface NodeNamingState {

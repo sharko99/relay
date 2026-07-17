@@ -332,6 +332,10 @@ fn interpolate_request(req: &HttpRequest, ctx: &RunContext) -> Result<HttpReques
             path: interpolate(&path, ctx)?,
             content_type,
         },
+        RequestBody::Graphql { query, variables } => RequestBody::Graphql {
+            query: interpolate(&query, ctx)?,
+            variables: interpolate(&variables, ctx)?,
+        },
     };
     Ok(out)
 }
@@ -418,6 +422,57 @@ fn eval_rule(ctx: &RunContext, rule: &super::schema::Rule) -> bool {
             }
         }
     }
+}
+
+fn op_label(op: RuleOp) -> &'static str {
+    match op {
+        RuleOp::Eq => "==",
+        RuleOp::Ne => "!=",
+        RuleOp::Gt => ">",
+        RuleOp::Gte => ">=",
+        RuleOp::Lt => "<",
+        RuleOp::Lte => "<=",
+        RuleOp::Contains => "contains",
+        RuleOp::Exists => "exists",
+        RuleOp::NotExists => "not exists",
+    }
+}
+
+fn clip(text: &str) -> String {
+    if text.chars().count() <= 80 {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(80).collect();
+    format!("{cut}…")
+}
+
+/// A readable assert failure: the rules that didn't hold, with what their
+/// left side actually resolved to. Secrets are scrubbed later by `redact`.
+fn assert_failure(ctx: &RunContext, cond: &Condition) -> String {
+    let rules: Vec<_> = cond.rules.iter().filter(|r| !r.left.trim().is_empty()).collect();
+    if cond.combinator == Combinator::Xor {
+        let passed = rules.iter().filter(|r| eval_rule(ctx, r)).count();
+        if passed > 1 {
+            return format!("assertion failed: exactly one rule must pass ({passed} passed)");
+        }
+    }
+    let failed: Vec<String> = rules
+        .iter()
+        .filter(|r| !eval_rule(ctx, r))
+        .map(|r| {
+            let text = match r.op {
+                RuleOp::Exists | RuleOp::NotExists => {
+                    format!("{} {}", r.left.trim(), op_label(r.op))
+                }
+                op => format!("{} {} {}", r.left.trim(), op_label(op), r.right.trim()),
+            };
+            match rule_side(ctx, &r.left) {
+                Some(v) => format!("{text} (got {})", clip(&value_to_string(&v))),
+                None => format!("{text} (no value)"),
+            }
+        })
+        .collect();
+    format!("assertion failed: {}", failed.join(", "))
 }
 
 /// Empty (or all-blank) conditions pass — the then branch always runs.
@@ -648,7 +703,8 @@ impl Runner<'_> {
             | Step::Delay { id, name, .. }
             | Step::Select { id, name, .. }
             | Step::Prompt { id, name, .. }
-            | Step::Condition { id, name, .. } => (id.clone(), slugify(name)),
+            | Step::Condition { id, name, .. }
+            | Step::Assert { id, name, .. } => (id.clone(), slugify(name)),
         };
         self.ping(&id, "running");
         let base = record(&id, &slug, "succeeded");
@@ -935,6 +991,17 @@ impl Runner<'_> {
                 let branch = if result { then_branch } else { else_branch };
                 return self.run_seq(branch).await;
             }
+
+            Step::Assert { condition, .. } => {
+                if !eval_condition(&self.ctx, condition) {
+                    return self.fail(
+                        StepRunRecord { condition_result: Some(false), ..base },
+                        assert_failure(&self.ctx, condition),
+                    );
+                }
+                self.ping(&id, "succeeded");
+                self.push(StepRunRecord { condition_result: Some(true), ..base });
+            }
         }
 
         self.stop_if_until(&id)
@@ -1038,13 +1105,10 @@ pub async fn run(
     }
 
     let mut records = runner.records;
-    redact(&mut records, &secret_values);
+    let mut error = runner.error;
+    redact(&mut records, &mut error, &secret_values);
 
-    Ok(RunReport {
-        ok: runner.error.is_none(),
-        error: runner.error,
-        steps: records,
-    })
+    Ok(RunReport { ok: error.is_none(), error, steps: records })
 }
 
 /// Declared inputs resolve as `{{inputs.<name>}}` via the vars object.
@@ -1101,7 +1165,8 @@ fn find_step<'a>(steps: &'a [Step], id: &str) -> Option<&'a Step> {
             | Step::Extract { id, .. }
             | Step::Delay { id, .. }
             | Step::Select { id, .. }
-            | Step::Prompt { id, .. } => (id, None),
+            | Step::Prompt { id, .. }
+            | Step::Assert { id, .. } => (id, None),
             Step::Condition { id, then_branch, else_branch, .. } => {
                 (id, Some((then_branch, else_branch)))
             }
@@ -1182,17 +1247,15 @@ pub async fn run_steps(
     }
 
     let mut records = runner.records;
-    redact(&mut records, &secret_values);
-    Ok(RunReport {
-        ok: runner.error.is_none(),
-        error: runner.error,
-        steps: records,
-    })
+    let mut error = runner.error;
+    redact(&mut records, &mut error, &secret_values);
+    Ok(RunReport { ok: error.is_none(), error, steps: records })
 }
 
-/// Scrub resolved secret values from the report's resolved requests. The
-/// request was already sent with the real values; the report is display-only.
-fn redact(records: &mut [StepRunRecord], secret_values: &[String]) {
+/// Scrub resolved secret values from the report — resolved requests, failure
+/// details, captured vars, and the run error. Everything was already sent
+/// with the real values; the report is display-only.
+fn redact(records: &mut [StepRunRecord], error: &mut Option<String>, secret_values: &[String]) {
     let secrets: Vec<&String> = secret_values.iter().filter(|s| !s.is_empty()).collect();
     if secrets.is_empty() {
         return;
@@ -1204,7 +1267,18 @@ fn redact(records: &mut [StepRunRecord], secret_values: &[String]) {
             }
         }
     };
+    if let Some(error) = error {
+        scrub(error);
+    }
     for record in records {
+        // Failure details and captured vars can carry resolved values too
+        // (an assert's "got …", an extract that grabbed a vault ref).
+        if let Some(detail) = &mut record.detail {
+            scrub(detail);
+        }
+        for var in record.vars.iter_mut().flatten() {
+            scrub(&mut var.value);
+        }
         if let Some(req) = &mut record.resolved_request {
             scrub(&mut req.url);
             for h in &mut req.headers {
@@ -1215,6 +1289,10 @@ fn redact(records: &mut [StepRunRecord], secret_values: &[String]) {
             }
             match &mut req.body {
                 RequestBody::Text { text, .. } | RequestBody::Json { text } => scrub(text),
+                RequestBody::Graphql { query, variables } => {
+                    scrub(query);
+                    scrub(variables);
+                }
                 RequestBody::Form { fields } => {
                     for f in fields {
                         scrub(&mut f.value);
@@ -1411,6 +1489,148 @@ mod tests {
         assert_eq!(report.steps.len(), 1);
         assert_eq!(report.steps[0].step_id, "ext");
         assert_eq!(report.steps[0].vars.as_ref().unwrap()[0].value, "abc");
+    }
+
+    #[test]
+    fn assert_step_passes_then_fails_with_readable_detail() {
+        let mut routine = Routine::new("Checks");
+        let rule = |left: &str, right: &str| super::super::schema::Rule {
+            left: left.into(),
+            op: RuleOp::Eq,
+            right: right.into(),
+        };
+        routine.steps = vec![
+            Step::Assert {
+                id: "ok".into(),
+                name: "Status ok".into(),
+                condition: Condition {
+                    combinator: Combinator::And,
+                    rules: vec![rule("login.status", "200")],
+                },
+            },
+            Step::Assert {
+                id: "bad".into(),
+                name: "Token check".into(),
+                condition: Condition {
+                    combinator: Combinator::And,
+                    rules: vec![rule("login.body.access_token", "\"nope\"")],
+                },
+            },
+        ];
+
+        let seed = vec![StepRunRecord {
+            step_id: "req".into(),
+            slug: "login".into(),
+            state: "succeeded".into(),
+            detail: None,
+            duration_ms: Some(12.0),
+            resolved_request: None,
+            response: Some(HttpResponse {
+                status: 200,
+                status_text: "OK".into(),
+                http_version: "HTTP/1.1".into(),
+                headers: vec![],
+                body: crate::http::types::ResponseBody::Text {
+                    text: r#"{"access_token":"abc"}"#.into(),
+                },
+                size_bytes: 22,
+                truncated: false,
+                final_url: "https://x.test".into(),
+                redirected: false,
+                timing: Default::default(),
+            }),
+            condition_result: None,
+            vars: None,
+            outputs: None,
+            finished_at: None,
+        }];
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let report = rt
+            .block_on(run_steps(
+                Path::new("/nonexistent"),
+                &routine,
+                &["ok".to_string(), "bad".to_string()],
+                &seed,
+                HashMap::new(),
+                Vec::new(),
+                None,
+                Default::default(),
+                |_| {},
+                |_| {},
+            ))
+            .unwrap();
+
+        assert!(!report.ok);
+        assert_eq!(report.steps.len(), 2);
+        assert_eq!(report.steps[0].state, "succeeded");
+        assert_eq!(report.steps[0].condition_result, Some(true));
+        assert_eq!(report.steps[1].state, "failed");
+        assert_eq!(report.steps[1].condition_result, Some(false));
+        let detail = report.steps[1].detail.as_deref().unwrap();
+        assert_eq!(detail, "assertion failed: login.body.access_token == \"nope\" (got abc)");
+        assert_eq!(report.error.as_deref(), Some(detail));
+    }
+
+    #[test]
+    fn assert_failure_reports_missing_values_and_xor_counts() {
+        let ctx = ctx_with_login();
+        let cond = Condition {
+            combinator: Combinator::And,
+            rules: vec![super::super::schema::Rule {
+                left: "nowhere.body.x".into(),
+                op: RuleOp::Exists,
+                right: String::new(),
+            }],
+        };
+        assert_eq!(
+            assert_failure(&ctx, &cond),
+            "assertion failed: nowhere.body.x exists (no value)"
+        );
+
+        let both_pass = Condition {
+            combinator: Combinator::Xor,
+            rules: vec![
+                super::super::schema::Rule {
+                    left: "login.status".into(),
+                    op: RuleOp::Eq,
+                    right: "200".into(),
+                },
+                super::super::schema::Rule {
+                    left: "token".into(),
+                    op: RuleOp::Eq,
+                    right: "\"abc\"".into(),
+                },
+            ],
+        };
+        assert!(!eval_condition(&ctx, &both_pass));
+        assert_eq!(
+            assert_failure(&ctx, &both_pass),
+            "assertion failed: exactly one rule must pass (2 passed)"
+        );
+    }
+
+    #[test]
+    fn redact_scrubs_details_vars_and_error() {
+        let mut rec = record("a", "a", "failed");
+        rec.detail = Some("assertion failed: token == \"x\" (got sk-live-42)".into());
+        rec.vars = Some(vec![KeyValue {
+            name: "token".into(),
+            value: "sk-live-42".into(),
+            enabled: true,
+        }]);
+        let mut records = vec![rec];
+        let mut error = Some("assertion failed: (got sk-live-42)".to_string());
+        redact(&mut records, &mut error, &["sk-live-42".to_string()]);
+        assert_eq!(
+            records[0].detail.as_deref(),
+            Some("assertion failed: token == \"x\" (got •••••)")
+        );
+        assert_eq!(records[0].vars.as_ref().unwrap()[0].value, "•••••");
+        assert_eq!(error.as_deref(), Some("assertion failed: (got •••••)"));
     }
 
     #[test]
@@ -1686,7 +1906,7 @@ mod tests {
             auth: crate::http::RequestAuth::None,
         });
         let mut records = vec![rec];
-        redact(&mut records, &["sk-live-42".to_string()]);
+        redact(&mut records, &mut None, &["sk-live-42".to_string()]);
         let req = records[0].resolved_request.as_ref().unwrap();
         assert_eq!(req.url, "https://x.test?key=•••••");
         assert_eq!(req.headers[0].value, "Bearer •••••");
@@ -1706,6 +1926,29 @@ mod tests {
         assert_eq!(interpolate("no refs", &ctx).unwrap(), "no refs");
         let err = interpolate("x {{missing.thing}}", &ctx).unwrap_err();
         assert!(err.contains("missing.thing"));
+    }
+
+    #[test]
+    fn interpolate_request_covers_graphql_query_and_variables() {
+        let ctx = ctx_with_login();
+        let req = HttpRequest {
+            method: "POST".into(),
+            url: "https://x.test/graphql".into(),
+            headers: vec![],
+            query: vec![],
+            body: RequestBody::Graphql {
+                query: "query { u(id: {{login.status}}) { id } }".into(),
+                variables: "{\"t\":\"{{token}}\"}".into(),
+            },
+            options: RequestOptions::default(),
+            auth: crate::http::RequestAuth::None,
+        };
+        let out = interpolate_request(&req, &ctx).unwrap();
+        let RequestBody::Graphql { query, variables } = out.body else {
+            panic!("expected graphql body")
+        };
+        assert_eq!(query, "query { u(id: 200) { id } }");
+        assert_eq!(variables, "{\"t\":\"abc\"}");
     }
 
     #[test]

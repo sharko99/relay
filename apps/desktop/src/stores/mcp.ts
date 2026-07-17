@@ -1,10 +1,25 @@
 import { create } from 'zustand';
-import type { McpResource, McpServerConfig, McpServerInfo, McpTool, McpToolResult } from '@/ipc';
+import type {
+  McpResource,
+  McpServeConfig,
+  McpServerConfig,
+  McpServerInfo,
+  McpTool,
+  McpToolResult,
+} from '@/ipc';
 import { commands, unwrap } from '@/ipc';
+import { useToast } from './toast';
+import { activeEnv, useVaults } from './vaults';
 import { useWorkspace } from './workspace';
 
 function uid() {
   return crypto.randomUUID();
+}
+
+const DEFAULT_SERVE: Required<McpServeConfig> = { enabled: false, port: 7352 };
+
+function normalizeServe(config: McpServeConfig): Required<McpServeConfig> {
+  return { ...DEFAULT_SERVE, ...config };
 }
 
 interface McpState {
@@ -14,6 +29,9 @@ interface McpState {
   resources: Record<string, McpResource[]>;
   connecting: Record<string, boolean>;
   managerOpen: boolean;
+  /** Relay's own MCP server (agents connect to Relay). */
+  serve: Required<McpServeConfig>;
+  serveRunning: boolean;
 
   load: () => Promise<void>;
   persist: (servers: McpServerConfig[]) => Promise<void>;
@@ -23,6 +41,7 @@ interface McpState {
   connect: (id: string) => Promise<void>;
   disconnect: (id: string) => Promise<void>;
   callTool: (id: string, name: string, argsJson: string) => Promise<McpToolResult>;
+  setServeEnabled: (enabled: boolean) => Promise<void>;
   openManager: () => void;
   closeManager: () => void;
 }
@@ -34,11 +53,30 @@ export const useMcp = create<McpState>((set, get) => ({
   resources: {},
   connecting: {},
   managerOpen: false,
+  serve: DEFAULT_SERVE,
+  serveRunning: false,
 
   load: async () => {
     const root = useWorkspace.getState().root;
     if (!root) return;
-    set({ servers: unwrap(await commands.listMcpServers(root)) });
+    const servers = unwrap(await commands.listMcpServers(root));
+    const serve = normalizeServe(unwrap(await commands.mcpServeConfig(root)));
+    let serveRunning = false;
+    if (serve.enabled) {
+      // Start replaces a server left over from a previous workspace and keeps
+      // one already serving this root, so a reload is always safe.
+      try {
+        unwrap(await commands.mcpServeStart(root, serve.port, activeEnv()));
+        serveRunning = true;
+      } catch (e) {
+        useToast.getState().show({
+          message: `MCP server failed to start: ${e instanceof Error ? e.message : String(e)}`,
+        });
+      }
+    } else {
+      await commands.mcpServeStop();
+    }
+    set({ servers, serve, serveRunning });
   },
 
   persist: async (servers) => {
@@ -105,6 +143,38 @@ export const useMcp = create<McpState>((set, get) => ({
     return unwrap(await commands.mcpCallTool(id, name, argsJson));
   },
 
+  setServeEnabled: async (enabled) => {
+    const root = useWorkspace.getState().root;
+    if (!root) return;
+    const serve = { ...get().serve, enabled };
+    unwrap(await commands.mcpSetServeConfig(root, serve));
+    if (!enabled) {
+      await commands.mcpServeStop();
+      set({ serve, serveRunning: false });
+      return;
+    }
+    try {
+      unwrap(await commands.mcpServeStart(root, serve.port, activeEnv()));
+      set({ serve, serveRunning: true });
+    } catch (e) {
+      set({ serve, serveRunning: false });
+      useToast.getState().show({
+        message: `MCP server failed to start: ${e instanceof Error ? e.message : String(e)}`,
+      });
+    }
+  },
+
   openManager: () => set({ managerOpen: true }),
   closeManager: () => set({ managerOpen: false }),
 }));
+
+// Tool calls resolve against the environment selected in the title bar.
+useVaults.subscribe((state, prev) => {
+  if (
+    state.activeVaultPath === prev.activeVaultPath &&
+    state.activeVariantId === prev.activeVariantId
+  ) {
+    return;
+  }
+  if (useMcp.getState().serveRunning) void commands.mcpServeSetEnv(activeEnv());
+});

@@ -1,8 +1,10 @@
 import { CodeEditor } from '@/design-system/CodeEditor';
 import { cn } from '@/design-system/cn';
-import type { KeyValue, RequestBody } from '@/ipc';
+import type { HttpRequest, KeyValue, RequestBody } from '@/ipc';
 import { peekActiveRef } from '@/stores/refPeek';
 import { activeVaultKeys } from '@/stores/vaults';
+import { FileBody } from './FileBody';
+import { GraphqlBody } from './GraphqlBody';
 import { KeyValueEditor } from './KeyValueEditor';
 
 type BodyType = RequestBody['type'];
@@ -10,6 +12,7 @@ type BodyType = RequestBody['type'];
 const TYPES: { id: BodyType; label: string; contentType?: string }[] = [
   { id: 'none', label: 'None' },
   { id: 'json', label: 'JSON', contentType: 'application/json' },
+  { id: 'graphql', label: 'GraphQL', contentType: 'application/json' },
   { id: 'text', label: 'Text' },
   { id: 'form', label: 'Form URL-encoded', contentType: 'application/x-www-form-urlencoded' },
   { id: 'multipart', label: 'Multipart', contentType: 'multipart/form-data' },
@@ -26,6 +29,8 @@ function emptyBody(type: BodyType): RequestBody {
       return { type: 'none' };
     case 'json':
       return { type: 'json', value: { text: '' } };
+    case 'graphql':
+      return { type: 'graphql', value: { query: '', variables: '' } };
     case 'text':
       return { type: 'text', value: { text: '', contentType: null } };
     case 'form':
@@ -45,6 +50,8 @@ function hasContent(body: RequestBody): boolean {
     case 'json':
     case 'text':
       return body.value.text.trim() !== '';
+    case 'graphql':
+      return body.value.query.trim() !== '' || body.value.variables.trim() !== '';
     case 'form':
       return body.value.fields.some((f) => f.name !== '' || f.value !== '');
     case 'multipart':
@@ -172,11 +179,14 @@ const heldStore = new Map<string, RequestBody>();
 
 export function BodyEditor({
   requestId,
+  request,
   body,
   extraVars,
   onChange,
 }: {
   requestId: string;
+  /** The whole request — GraphQL introspection needs URL/headers/auth. */
+  request: HttpRequest;
   body: RequestBody;
   /** Extra `{{…}}` names beyond vault keys (routine step paths). */
   extraVars?: string[];
@@ -233,7 +243,7 @@ export function BodyEditor({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-3 pb-3">
-        <BodyContent body={body} extraVars={extraVars} onChange={edit} />
+        <BodyContent body={body} request={request} extraVars={extraVars} onChange={edit} />
       </div>
     </div>
   );
@@ -241,10 +251,12 @@ export function BodyEditor({
 
 function BodyContent({
   body,
+  request,
   extraVars,
   onChange,
 }: {
   body: RequestBody;
+  request: HttpRequest;
   extraVars?: string[];
   onChange: (body: RequestBody) => void;
 }) {
@@ -335,22 +347,23 @@ function BodyContent({
       );
     }
 
+    case 'graphql':
+      return (
+        <GraphqlBody
+          value={body.value}
+          request={request}
+          completions={completions}
+          onChange={(value) => onChange({ type: 'graphql', value })}
+        />
+      );
+
     case 'file':
       return (
-        <div className="pt-3">
-          <input
-            value={body.value.path}
-            spellCheck={false}
-            placeholder="/absolute/path/to/file"
-            onChange={(e) =>
-              onChange({
-                type: 'file',
-                value: { path: e.target.value, contentType: body.value.contentType },
-              })
-            }
-            className="w-full rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent"
-          />
-        </div>
+        <FileBody
+          value={body.value}
+          extraVars={extraVars}
+          onChange={(value) => onChange({ type: 'file', value })}
+        />
       );
   }
 }

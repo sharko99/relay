@@ -92,6 +92,33 @@ async exportVaultEnv(vaultPath: string, variantId: string, dest: string) : Promi
 }
 },
 /**
+ * Write a generated code bundle into `<dest>/<bundle_name>`. Env files are
+ * composed here so secret values never cross to the frontend (CLAUDE.md #8).
+ */
+async exportCodeBundle(dest: string, bundleName: string, files: BundleFile[], env: BundleEnvSpec | null) : Promise<Result<CodeBundleReport, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_code_bundle", { dest, bundleName, files, env }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Introspect a GraphQL endpoint: send the standard introspection query against
+ * the request's URL/headers/auth (env-resolved like a real send, so authed and
+ * vault-backed endpoints work) and return the raw introspection JSON for the
+ * editor to build a schema from. Not cancellable — introspection is quick and
+ * the frontend caches the result per URL.
+ */
+async introspectGraphql(request: HttpRequest, env: EnvRef | null) : Promise<Result<string, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("introspect_graphql", { request, env }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Run the vault's configured OAuth flow for one variant and store the token.
  */
 async oauthBegin(vaultPath: string, variantId: string) : Promise<Result<null, AppError>> {
@@ -212,9 +239,13 @@ async renameNode(path: string, newName: string) : Promise<Result<string, AppErro
     else return { status: "error", error: e  as any };
 }
 },
-async duplicateRequest(path: string) : Promise<Result<CreatedRequest, AppError>> {
+/**
+ * Copy each request to a "<name> copy" alongside its source. A source that
+ * vanished mid-batch is skipped, matching the sidebar's tolerance.
+ */
+async duplicateRequests(paths: string[]) : Promise<Result<CreatedRequest[], AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("duplicate_request", { path }) };
+    return { status: "ok", data: await TAURI_INVOKE("duplicate_requests", { paths }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -243,21 +274,27 @@ async pasteFolder(src: string, destDir: string) : Promise<Result<string, AppErro
 }
 },
 /**
- * Delete a request or folder. Routine steps referencing deleted requests are
- * first detached into isolated copies holding the request's final state;
- * returns the ids whose references were detached.
+ * Delete requests/folders as one undoable transaction. Routine steps
+ * referencing deleted requests are first detached into isolated copies
+ * holding the request's final state; returns the ids whose references were
+ * detached. A path a sibling folder already removed is skipped.
  */
-async deleteNode(root: string, path: string) : Promise<Result<string[], AppError>> {
+async deleteNodes(root: string, paths: string[]) : Promise<Result<string[], AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("delete_node", { root, path }) };
+    return { status: "ok", data: await TAURI_INVOKE("delete_nodes", { root, paths }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
-async moveNode(path: string, newParentDir: string) : Promise<Result<string, AppError>> {
+/**
+ * Move requests/folders into `new_parent_dir` as one undoable transaction.
+ * Invalid moves (a folder into its own subtree) are skipped; the returned
+ * pairs tell the frontend how to remap its held paths.
+ */
+async moveNodes(paths: string[], newParentDir: string) : Promise<Result<MovedNode[], AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("move_node", { path, newParentDir }) };
+    return { status: "ok", data: await TAURI_INVOKE("move_nodes", { paths, newParentDir }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -274,6 +311,33 @@ async setNodeOrder(dir: string, names: string[]) : Promise<Result<null, AppError
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Undo the newest journaled transaction (docs/design/undo.md). Refuses with
+ * `Conflict` when the disk no longer matches what was recorded.
+ */
+async undo() : Promise<Result<UndoApplied, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("undo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async redo() : Promise<Result<UndoApplied, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("redo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stack-top labels for initial hydration; changes stream as `UndoStatus`
+ * events afterwards.
+ */
+async undoStatus() : Promise<UndoStatus> {
+    return await TAURI_INVOKE("undo_status");
 },
 async listVaults(root: string) : Promise<Result<VaultFile[], AppError>> {
     try {
@@ -497,6 +561,51 @@ async mcpCallTool(id: string, name: string, argumentsJson: string) : Promise<Res
     else return { status: "error", error: e  as any };
 }
 },
+async mcpServeConfig(root: string) : Promise<Result<McpServeConfig, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("mcp_serve_config", { root }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async mcpSetServeConfig(root: string, config: McpServeConfig) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("mcp_set_serve_config", { root, config }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Start Relay's MCP server for `root`, replacing any server already running
+ * (a workspace switch re-points it). Returns the bound port.
+ */
+async mcpServeStart(root: string, port: number, env: EnvRef | null) : Promise<Result<number, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("mcp_serve_start", { root, port, env }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async mcpServeStop() : Promise<void> {
+    await TAURI_INVOKE("mcp_serve_stop");
+},
+async mcpServeStatus() : Promise<McpServeStatus> {
+    return await TAURI_INVOKE("mcp_serve_status");
+},
+/**
+ * Keep tool calls resolving against the environment selected in the app.
+ */
+async mcpServeSetEnv(env: EnvRef | null) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("mcp_serve_set_env", { env }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async aiAvailable() : Promise<boolean> {
     return await TAURI_INVOKE("ai_available");
 },
@@ -570,11 +679,12 @@ async renameRoutineNode(path: string, newName: string) : Promise<Result<string, 
 }
 },
 /**
- * Move a routine or folder into `new_parent_dir`.
+ * Move routines/folders into `new_parent_dir` as one undoable transaction.
+ * Same contract as [`move_nodes`].
  */
-async moveRoutineNode(path: string, newParentDir: string) : Promise<Result<string, AppError>> {
+async moveRoutineNodes(paths: string[], newParentDir: string) : Promise<Result<MovedNode[], AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("move_routine_node", { path, newParentDir }) };
+    return { status: "ok", data: await TAURI_INVOKE("move_routine_nodes", { paths, newParentDir }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -614,11 +724,12 @@ async pasteRoutineFolder(src: string, destDir: string) : Promise<Result<string, 
 }
 },
 /**
- * Copy a routine alongside itself as "<name> copy".
+ * Copy each routine alongside itself as "<name> copy", as one undoable
+ * transaction. A source that vanished mid-batch is skipped.
  */
-async duplicateRoutine(path: string) : Promise<Result<CreatedRoutine, AppError>> {
+async duplicateRoutines(paths: string[]) : Promise<Result<CreatedRoutine[], AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("duplicate_routine", { path }) };
+    return { status: "ok", data: await TAURI_INVOKE("duplicate_routines", { paths }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -659,18 +770,20 @@ async submitRunInput(reply: InputReply) : Promise<void> {
     await TAURI_INVOKE("submit_run_input", { reply });
 },
 /**
- * Delete a routine file or a whole routine folder tree.
+ * Delete routine files or whole routine folder trees as one undoable
+ * transaction. A path a sibling folder already removed is skipped.
  */
-async deleteRoutine(path: string) : Promise<Result<null, AppError>> {
+async deleteRoutines(paths: string[]) : Promise<Result<null, AppError>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("delete_routine", { path }) };
+    return { status: "ok", data: await TAURI_INVOKE("delete_routines", { paths }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
 /**
- * Reveal a workspace file (or folder) in Finder / the OS file manager.
+ * Reveal a file (or folder) in Finder / the OS file manager. `~` expands so
+ * hand-typed body-file paths reveal like picked ones.
  */
 async revealInFinder(path: string) : Promise<Result<null, AppError>> {
     try {
@@ -697,6 +810,25 @@ async openInEditor(editor: string, path: string) : Promise<Result<null, AppError
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Stat a candidate body file. Missing files are a state, not an error — the
+ * tab shows them as such (paths outlive the files they point to).
+ */
+async inspectBodyFile(path: string) : Promise<FileBodyInfo> {
+    return await TAURI_INVOKE("inspect_body_file", { path });
+},
+/**
+ * Absolute paths of the files in the current drag session.
+ * 
+ * Tauri's native drag-drop handler stays disabled (it would swallow the HTML5
+ * DnD the sidebar and canvas are built on), and a WKWebView drop event exposes
+ * `File` objects with no paths. The macOS drag pasteboard still holds the
+ * dragged file URLs while a JS drop handler runs, so it reads them from here.
+ * Empty on other platforms and for non-file drags.
+ */
+async draggedFilePaths() : Promise<string[]> {
+    return await TAURI_INVOKE("dragged_file_paths");
 },
 /**
  * Whether the `claude` CLI is installed. Resolved through the login shell so
@@ -805,11 +937,13 @@ async clearCookies() : Promise<void> {
 
 export const events = __makeEvents__<{
 menuAction: MenuAction,
+undoStatus: UndoStatus,
 webhookCapture: WebhookCapture,
 webhookStatus: WebhookStatus,
 workspaceFileChanged: WorkspaceFileChanged
 }>({
 menuAction: "menu-action",
+undoStatus: "undo-status",
 webhookCapture: "webhook-capture",
 webhookStatus: "webhook-status",
 workspaceFileChanged: "workspace-file-changed"
@@ -826,8 +960,27 @@ export type AppError = { kind: "network"; message: string } | { kind: "timeout";
 /**
  * The user stopped an in-flight send — a state, not a failure.
  */
-{ kind: "cancelled"; message: string }
+{ kind: "cancelled"; message: string } | 
+/**
+ * A file changed on disk since the undo journal recorded it, so the
+ * restore was refused (docs/design/undo.md).
+ */
+{ kind: "conflict"; message: string }
 export type AppInfo = { name: string; version: string; tauriVersion: string }
+export type BundleEnvSpec = { vaultPath: string; variantId: string; 
+/**
+ * Only the keys the bundle references.
+ */
+keys: EnvKeyMap[]; 
+/**
+ * Opt-in: also write a real `.env` with keychain-resolved values.
+ */
+includeSecretValues: boolean }
+export type BundleFile = { 
+/**
+ * Path inside the bundle folder, forward slashes.
+ */
+relPath: string; contents: string }
 /**
  * Capture a value from the previous response into a variable.
  */
@@ -857,6 +1010,11 @@ export type CellKind =
  * Take this variant's value from another variant.
  */
 { type: "inherit"; from: string }
+export type CodeBundleReport = { 
+/**
+ * The created bundle folder (collisions got a " 2"-style suffix).
+ */
+dir: string; files: number }
 /**
  * How a condition's rules combine: all pass / any passes / exactly one passes.
  */
@@ -881,10 +1039,32 @@ export type CreatedRequest = { node: RequestNode; path: string }
  * A freshly created routine plus the path it was written to.
  */
 export type CreatedRoutine = { routine: Routine; path: string }
+export type EnvKeyMap = { 
+/**
+ * Generated env name (SCREAMING_SNAKE).
+ */
+envName: string; 
+/**
+ * The vault key it renames.
+ */
+vaultKey: string }
 /**
  * Points the engine at a (vault, variant) for `{{var}}` resolution at send time.
  */
 export type EnvRef = { vaultPath: string; variant: string }
+/**
+ * What the File body tab shows for a chosen path. `path` may start with `~`,
+ * expanded exactly as the send engine does (`util::expand_user`).
+ */
+export type FileBodyInfo = { fileName: string; exists: boolean; isDir: boolean; 
+/**
+ * Regular-file size; `None` for directories or missing paths.
+ */
+sizeBytes: number | null; modifiedMs: number | null; 
+/**
+ * Content-Type inferred from the extension; `None` when unknown.
+ */
+contentType: string | null }
 /**
  * A full history entry, including the request snapshot and the response.
  */
@@ -944,6 +1124,15 @@ export type KeyValue = { name: string; value: string; enabled?: boolean }
 export type McpContent = { contentType: string; text: string | null }
 export type McpResource = { uri: string; name: string; description: string | null; mimeType: string | null }
 /**
+ * Configuration for Relay's own MCP server (agents connecting *to* Relay).
+ * Persisted alongside the client server list in `mcp.relay.yaml`.
+ */
+export type McpServeConfig = { enabled?: boolean; port?: number }
+/**
+ * Live status of Relay's own MCP server.
+ */
+export type McpServeStatus = { running: boolean; port: number }
+/**
  * A persisted MCP server definition (stdio transport for v0.2).
  */
 export type McpServerConfig = { id: string; name: string; command: string; args?: string[]; 
@@ -966,6 +1155,11 @@ export type McpToolResult = { content: McpContent[]; isError: boolean }
  * predefined items (Quit, Copy, …) are handled by the OS and never emit this.
  */
 export type MenuAction = { action: string }
+/**
+ * A node moved by [`move_nodes`] / [`move_routine_nodes`]: the frontend
+ * remaps its held paths from these pairs.
+ */
+export type MovedNode = { from: string; to: string }
 export type MultipartField = { name: string; 
 /**
  * When `file_path` is set this field is uploaded as a file; otherwise
@@ -1012,7 +1206,13 @@ export type RequestAuth = { type: "none" } | { type: "bearer"; token: string } |
  * The request body. Adjacently tagged so TypeScript gets a clean discriminated
  * union: `{ type: "json", value: { text } }`, etc.
  */
-export type RequestBody = { type: "none" } | { type: "text"; value: { text: string; contentType: string | null } } | { type: "json"; value: { text: string } } | { type: "form"; value: { fields: KeyValue[] } } | { type: "multipart"; value: { fields: MultipartField[] } } | { type: "file"; value: { path: string; contentType: string | null } }
+export type RequestBody = { type: "none" } | { type: "text"; value: { text: string; contentType: string | null } } | { type: "json"; value: { text: string } } | { type: "form"; value: { fields: KeyValue[] } } | { type: "multipart"; value: { fields: MultipartField[] } } | { type: "file"; value: { path: string; contentType: string | null } } | 
+/**
+ * A GraphQL operation. Sent as a JSON POST `{"query":…,"variables":…}`
+ * with `Content-Type: application/json`. `variables` is a raw JSON string
+ * (like `Json.text`); both fields carry `{{references}}`.
+ */
+{ type: "graphql"; value: { query: string; variables: string } }
 /**
  * A single persisted request (`<name>.relay.yaml`).
  */
@@ -1170,7 +1370,13 @@ export type Step = { kind: "request"; id: string; name: string; request: HttpReq
  * Pauses the run and asks the operator for a scalar value, stored under
  * `var` (the mid-run sibling of a declared `{{inputs.*}}`).
  */
-{ kind: "prompt"; id: string; name: string; var: string; label: string; default?: string } | { kind: "condition"; id: string; name: string; condition?: Condition; thenBranch: Step[]; elseBranch: Step[] }
+{ kind: "prompt"; id: string; name: string; var: string; label: string; default?: string } | { kind: "condition"; id: string; name: string; condition?: Condition; thenBranch: Step[]; elseBranch: Step[] } | 
+/**
+ * A test: the condition must hold or the step fails (stopping the run
+ * unless `continueOnError`). The failure detail names the rules that
+ * didn't hold and what their left side actually resolved to.
+ */
+{ kind: "assert"; id: string; name: string; condition?: Condition }
 export type StepRunRecord = { stepId: string; 
 /**
  * The `{{slug…}}` handle this step is referenced by.
@@ -1227,6 +1433,16 @@ downloadMs: number; totalMs: number }
  * body is loaded lazily when a request is opened.
  */
 export type TreeNode = { kind: "folder"; id: string; name: string; path: string; children: TreeNode[] } | { kind: "request"; id: string; name: string; path: string; method: string }
+/**
+ * A successfully applied undo/redo — the label for the confirmation toast.
+ */
+export type UndoApplied = { label: string }
+/**
+ * What's available to undo/redo — the stack-top labels, or `None` when a
+ * stack is empty. Emitted as an event on every journal change and returned
+ * by the `undo_status` command for initial hydration.
+ */
+export type UndoStatus = { undo: string | null; redo: string | null }
 export type Variant = { id: string; name: string; 
 /**
  * The fallback column. Exactly one variant should carry this.

@@ -136,6 +136,10 @@ pub fn interpolate_request(req: &HttpRequest, vars: &HashMap<String, String>) ->
             path: path.clone(),
             content_type: content_type.clone(),
         },
+        RequestBody::Graphql { query, variables } => RequestBody::Graphql {
+            query: interpolate(query, vars),
+            variables: interpolate(variables, vars),
+        },
     };
 
     use crate::http::types::RequestAuth;

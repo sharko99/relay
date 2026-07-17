@@ -11,9 +11,13 @@ export type * from './bindings';
 export { commands, events };
 
 export class RelayError extends Error {
+  /** The Rust `AppError` discriminant — branch on this, not the message. */
+  readonly kind: AppError['kind'];
+
   constructor(error: AppError) {
     super(error.message);
     this.name = 'RelayError';
+    this.kind = error.kind;
   }
 }
 

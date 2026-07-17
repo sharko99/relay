@@ -96,6 +96,19 @@ pub fn export(req: &HttpRequest) -> String {
         RequestBody::File { path, .. } => {
             parts.push(format!("--data-binary {}", shell_quote(&format!("@{path}"))));
         }
+        RequestBody::Graphql { query, variables } => {
+            let has_content_type = req
+                .headers
+                .iter()
+                .any(|h| h.enabled && h.name.eq_ignore_ascii_case("content-type"));
+            if !has_content_type {
+                parts.push(format!("-H {}", shell_quote("Content-Type: application/json")));
+            }
+            parts.push(format!(
+                "-d {}",
+                shell_quote(&RequestBody::graphql_payload(query, variables))
+            ));
+        }
     }
 
     if !req.options.verify_tls {
@@ -190,5 +203,44 @@ mod tests {
             auth: crate::http::RequestAuth::None,
         };
         assert!(!export(&req).contains("-X"));
+    }
+
+    #[test]
+    fn graphql_payload_is_valid_json_with_null_fallback() {
+        // Query is JSON-encoded; parseable variables embed raw; blank/garbage → null.
+        let p = RequestBody::graphql_payload("{ me { id } }", "{\"id\": 1}");
+        let v: serde_json::Value = serde_json::from_str(&p).unwrap();
+        assert_eq!(v["query"], "{ me { id } }");
+        assert_eq!(v["variables"]["id"], 1);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&RequestBody::graphql_payload("q", ""))
+                .unwrap()["variables"],
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&RequestBody::graphql_payload("q", "not json"))
+                .unwrap()["variables"],
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
+    fn graphql_exports_json_post() {
+        let req = HttpRequest {
+            method: "POST".into(),
+            url: "https://x.test/graphql".into(),
+            headers: vec![],
+            query: vec![],
+            body: RequestBody::Graphql {
+                query: "{ me { id } }".into(),
+                variables: "{\"id\":1}".into(),
+            },
+            options: Default::default(),
+            auth: crate::http::RequestAuth::None,
+        };
+        let curl = export(&req);
+        assert!(curl.contains("Content-Type: application/json"));
+        assert!(curl.contains(r#"\"query\":\"{ me { id } }\""#) || curl.contains("{ me { id } }"));
+        assert!(curl.contains("\"id\":1"));
     }
 }

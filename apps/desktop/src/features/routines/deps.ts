@@ -6,7 +6,9 @@ import { flattenSteps } from './ops';
 // reference, and which of them lack cached "last run" data? The closure is
 // transitive — a missing producer may itself depend on missing data.
 
-const REF_RE = /\{\{\s*([\w.$:@-]+)\s*\}\}/g;
+/** The one `{{reference}}` grammar (CLAUDE.md #4) — reused by every frontend
+ *  consumer (export-code included) so the character class can't drift. */
+export const REF_RE = /\{\{\s*([\w.$:@-]+)\s*\}\}/g;
 
 function refsInText(text: string, out: Set<string>) {
   for (const m of text.matchAll(REF_RE)) out.add(m[1]);
@@ -29,9 +31,14 @@ function refsOf(
       }
       for (const q of r.query) refsInText(q.value, out);
       if (r.body.type === 'json' || r.body.type === 'text') refsInText(r.body.value.text, out);
+      if (r.body.type === 'graphql') {
+        refsInText(r.body.value.query, out);
+        refsInText(r.body.value.variables, out);
+      }
       if (r.body.type === 'form' || r.body.type === 'multipart') {
         for (const f of r.body.value.fields) refsInText(f.value, out);
       }
+      if (r.body.type === 'file') refsInText(r.body.value.path, out);
       break;
     }
     case 'extract':
@@ -60,6 +67,7 @@ function refsOf(
       for (const a of step.inputs ?? []) refsInText(a.value, out);
       break;
     case 'condition':
+    case 'assert':
       for (const rule of condOf(step).rules) {
         for (const side of [rule.left, rule.right ?? '']) {
           if (side.trim() && valueKind(side) === 'path') {
@@ -75,7 +83,7 @@ function refsOf(
 }
 
 /** Whether a step's cached record can stand in for running it. */
-function hasRunData(step: Step, report: RunReport | null): boolean {
+export function hasRunData(step: Step, report: RunReport | null): boolean {
   const rec = report?.steps.find((r) => r.stepId === step.id);
   if (!rec || rec.state !== 'succeeded') return false;
   if (step.kind === 'request') return rec.response != null;

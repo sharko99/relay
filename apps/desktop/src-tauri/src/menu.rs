@@ -32,6 +32,7 @@ const CUSTOM: &[&str] = &[
     "import-bruno",
     "export-postman",
     "export-vault-env",
+    "export-code",
     "new-workspace",
     "reload-editor",
     "command-palette",
@@ -63,6 +64,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let export = SubmenuBuilder::new(app, "Export")
         .text("export-postman", "Postman Collection…")
         .text("export-vault-env", "Vault as .env…")
+        // Acts on the open routine or request (the frontend routes/toasts).
+        .text("export-code", "Code…")
         .build()?;
 
     let file = SubmenuBuilder::new(app, "File")
@@ -81,6 +84,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
     // Predefined text items — these route to the focused field natively, and
     // must not be re-mirrored as custom accelerators (system #12 / #5).
+    // Undo/Redo here are *text* undo (they make ⌘Z work in WKWebView fields
+    // at all); app-level undo is keymap-only — ⌘Z outside editables — because
+    // it is context-overloaded like ⌘V precedence (docs/design/undo.md).
     let edit = SubmenuBuilder::new(app, "Edit")
         .undo()
         .redo()

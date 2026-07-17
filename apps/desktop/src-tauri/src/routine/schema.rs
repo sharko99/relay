@@ -160,6 +160,15 @@ pub enum Step {
         #[serde(rename = "elseBranch")]
         else_branch: Vec<Step>,
     },
+    /// A test: the condition must hold or the step fails (stopping the run
+    /// unless `continueOnError`). The failure detail names the rules that
+    /// didn't hold and what their left side actually resolved to.
+    Assert {
+        id: String,
+        name: String,
+        #[serde(default)]
+        condition: Condition,
+    },
 }
 
 /// A declared routine input: referenced as `{{inputs.<name>}}`, resolved to

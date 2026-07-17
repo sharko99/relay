@@ -100,7 +100,15 @@ type RefInfo =
   | { status: 'linked'; name: string; request: HttpRequest | null }
   | { status: 'missing' };
 
-const ADD_KINDS: Step['kind'][] = ['request', 'extract', 'condition', 'delay', 'select', 'prompt'];
+const ADD_KINDS: Step['kind'][] = [
+  'request',
+  'extract',
+  'condition',
+  'assert',
+  'delay',
+  'select',
+  'prompt',
+];
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 1.6;
@@ -1470,6 +1478,8 @@ function runTooltip(step: Step, record: StepRunRecord): string {
     lines.push(formatSize(record.response.sizeBytes));
   } else if (step.kind === 'condition' && record.conditionResult != null) {
     lines.push(`→ ${record.conditionResult ? 'then' : 'else'} branch`);
+  } else if (step.kind === 'assert' && record.conditionResult != null) {
+    lines.push(record.conditionResult ? 'Passed' : 'Failed');
   } else if (step.kind === 'extract' && record.vars) {
     lines.push(`${record.vars.length} variable${record.vars.length === 1 ? '' : 's'} captured`);
   } else if ((step.kind === 'select' || step.kind === 'prompt') && record.vars) {
@@ -1505,6 +1515,9 @@ function RunResult({ step, record }: { step: Step; record: StepRunRecord }) {
           → <span className="text-fg">{record.conditionResult ? 'then' : 'else'}</span>
         </span>
       );
+    case 'assert':
+      // A failed assert lands in the `failed` branch above; here it passed.
+      return <span className="text-status-success">passed</span>;
     case 'extract':
       return (
         <span className="truncate text-muted">
@@ -1901,7 +1914,8 @@ function StepMeta({ step }: { step: Step }) {
     }
     case 'delay':
       return <span className="text-muted">{step.ms.toLocaleString()} ms</span>;
-    case 'condition': {
+    case 'condition':
+    case 'assert': {
       const rules = condOf(step).rules.filter((r) => r.left.trim());
       if (!rules.length) return <span className="text-subtle">no condition yet</span>;
       if (rules.length === 1)
@@ -2177,7 +2191,7 @@ function Inspector({
           </Field>
         )}
 
-        {step.kind === 'condition' && (
+        {(step.kind === 'condition' || step.kind === 'assert') && (
           <ConditionEditor
             condition={condOf(step)}
             suggestions={suggestions}

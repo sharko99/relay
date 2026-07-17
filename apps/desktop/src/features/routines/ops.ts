@@ -47,6 +47,13 @@ export function newStep(kind: Step['kind']): Step {
         thenBranch: [],
         elseBranch: [],
       };
+    case 'assert':
+      return {
+        kind: 'assert',
+        id,
+        name: 'Assert',
+        condition: { combinator: 'and', rules: [{ left: '', op: 'eq', right: '' }] },
+      };
   }
 }
 
@@ -109,7 +116,15 @@ function rewriteRefs(steps: Step[], oldSlug: string, newSlug: string): Step[] {
                             })),
                           },
                         }
-                      : r.body,
+                      : r.body.type === 'graphql'
+                        ? {
+                            type: 'graphql',
+                            value: {
+                              query: text(r.body.value.query),
+                              variables: text(r.body.value.variables),
+                            },
+                          }
+                        : r.body,
           },
         };
       }
@@ -145,6 +160,15 @@ function rewriteRefs(steps: Step[], oldSlug: string, newSlug: string): Step[] {
  *  never collides with the original — even inside the same routine. */
 export function cloneStepWithFreshIds(step: Step): Step {
   const id = crypto.randomUUID();
+  if (step.kind === 'assert') {
+    return {
+      ...step,
+      id,
+      condition: step.condition
+        ? { ...step.condition, rules: step.condition.rules.map((r) => ({ ...r })) }
+        : step.condition,
+    };
+  }
   if (step.kind === 'condition') {
     return {
       ...step,

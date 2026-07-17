@@ -11,6 +11,8 @@ import {
   Code,
   Copy,
   DangerCircle,
+  File,
+  FileCorrupted,
   Global,
   Keyboard,
   Link,
@@ -23,6 +25,7 @@ import {
   Routing,
   Safe2,
   Settings,
+  ShieldCheck,
   Snowflake,
   Star,
 } from '@solar-icons/react';
@@ -53,6 +56,8 @@ export const ArrowsOutSimpleIcon = solid(Maximize);
 export const BracketsCurlyIcon = solid(Code);
 export const ClockIcon = solid(ClockCircle);
 export const CopyIcon = solid(Copy);
+export const FileIcon = solid(File);
+export const FileMissingIcon = solid(FileCorrupted);
 export const FlowArrowIcon = solid(Routing);
 export const FolderPlusIcon = solid(AddFolder);
 export const GearIcon = solid(Settings);
@@ -66,6 +71,7 @@ export const LockOpenIcon = solid(LockUnlocked);
 export const MagnifyingGlassIcon = solid(Magnifer);
 export const PlayIcon = solid(Play);
 export const RefreshIcon = solid(Refresh);
+export const ShieldCheckIcon = solid(ShieldCheck);
 export const SnowflakeIcon = solid(Snowflake);
 export const StarIcon = solid(Star);
 export const VaultIcon = solid(Safe2);

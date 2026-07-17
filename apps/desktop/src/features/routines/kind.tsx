@@ -6,6 +6,7 @@ import {
   GlobeIcon,
   KeyboardIcon,
   ListChecksIcon,
+  ShieldCheckIcon,
 } from '@/design-system/icons';
 import type { Step } from '@/ipc';
 
@@ -18,6 +19,7 @@ export const KIND_META: Record<Step['kind'], { label: string; color: string }> =
   select: { label: 'Select', color: 'var(--method-put)' },
   prompt: { label: 'Ask', color: 'var(--method-delete)' },
   condition: { label: 'If', color: 'var(--method-patch)' },
+  assert: { label: 'Assert', color: 'var(--status-success)' },
 };
 
 export function KindIcon({ kind }: { kind: Step['kind'] }) {
@@ -29,6 +31,7 @@ export function KindIcon({ kind }: { kind: Step['kind'] }) {
     select: ListChecksIcon,
     prompt: KeyboardIcon,
     condition: GitBranchIcon,
+    assert: ShieldCheckIcon,
   }[kind];
   return <Icon size={13} aria-hidden />;
 }

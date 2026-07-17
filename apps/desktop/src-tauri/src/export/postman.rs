@@ -119,6 +119,10 @@ fn body_json(body: &RequestBody) -> Option<Value> {
             "mode": "file",
             "file": { "src": path },
         })),
+        RequestBody::Graphql { query, variables } => Some(json!({
+            "mode": "graphql",
+            "graphql": { "query": query, "variables": variables },
+        })),
     }
 }
 
@@ -259,5 +263,18 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&other);
+    }
+
+    #[test]
+    fn graphql_body_exports_as_graphql_mode() {
+        // The importer's graphql test covers the reverse direction.
+        let body = RequestBody::Graphql {
+            query: "{ me { id } }".into(),
+            variables: "{\"id\":1}".into(),
+        };
+        let json = body_json(&body).unwrap();
+        assert_eq!(json["mode"], "graphql");
+        assert_eq!(json.pointer("/graphql/query"), Some(&Value::from("{ me { id } }")));
+        assert_eq!(json.pointer("/graphql/variables"), Some(&Value::from("{\"id\":1}")));
     }
 }

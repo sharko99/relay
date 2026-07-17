@@ -265,19 +265,18 @@ fn map_body(body: Option<&Value>, ctx: &mut Ctx) -> RequestBody {
                 .to_string(),
             content_type: None,
         },
-        Some("graphql") => {
-            // GraphQL over HTTP is a JSON POST; keep query + variables intact.
-            let query = body.pointer("/graphql/query").and_then(Value::as_str);
-            let variables = body
+        Some("graphql") => RequestBody::Graphql {
+            query: body
+                .pointer("/graphql/query")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            variables: body
                 .pointer("/graphql/variables")
                 .and_then(Value::as_str)
-                .and_then(|v| serde_json::from_str::<Value>(v).ok())
-                .unwrap_or(Value::Object(Default::default()));
-            let payload = serde_json::json!({ "query": query.unwrap_or(""), "variables": variables });
-            RequestBody::Json {
-                text: serde_json::to_string_pretty(&payload).unwrap_or_default(),
-            }
-        }
+                .unwrap_or_default()
+                .to_string(),
+        },
         Some(other) => {
             ctx.warn(format!("body mode \"{other}\" not supported"));
             RequestBody::None
@@ -640,8 +639,11 @@ mod tests {
         assert_eq!(report.requests, 1);
         let node = workspace::read_request(&root.join("requests/GQL/Query.relay.yaml")).unwrap();
         assert_eq!(node.request.url, "api.example.com/graphql");
-        let RequestBody::Json { text } = &node.request.body else { panic!("expected json body") };
-        assert!(text.contains("{ user { id } }") && text.contains("\"id\": 1"), "{text}");
+        let RequestBody::Graphql { query, variables } = &node.request.body else {
+            panic!("expected graphql body")
+        };
+        assert_eq!(query, "{ user { id } }");
+        assert_eq!(variables, "{\"id\":1}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

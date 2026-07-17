@@ -28,7 +28,8 @@ impl NamedDoc for Routine {
     }
 }
 
-fn dir(root: &Path) -> PathBuf {
+/// The routines directory under a workspace root.
+pub fn routines_dir(root: &Path) -> PathBuf {
     root.join(DIR)
 }
 
@@ -62,7 +63,7 @@ fn count_steps(steps: &[Step]) -> u32 {
 
 /// Create the routines dir and seed one example flow (with a branch) on first run.
 pub fn ensure(root: &Path) -> AppResult<()> {
-    let d = dir(root);
+    let d = routines_dir(root);
     fs::create_dir_all(&d)?;
     if fs::read_dir(&d)?.next().is_none() {
         let mut routine = Routine::new("Signup flow");
@@ -113,7 +114,7 @@ pub fn ensure(root: &Path) -> AppResult<()> {
 /// Build the routines sidebar tree: folders are real directories, routines are
 /// `.routine.yaml` leaves. Same shape and ordering rules as the requests tree.
 pub fn tree(root: &Path) -> AppResult<Vec<RoutineNode>> {
-    build_tree(&dir(root))
+    build_tree(&routines_dir(root))
 }
 
 fn build_tree(dir: &Path) -> AppResult<Vec<RoutineNode>> {
@@ -188,7 +189,7 @@ pub fn read(path: &Path) -> AppResult<Routine> {
 /// time (a nested routine is looked up by the referencing step's `source_id`).
 pub fn all_by_id(root: &Path) -> std::collections::HashMap<String, Routine> {
     let mut files = Vec::new();
-    collect_routine_files(&dir(root), &mut files);
+    collect_routine_files(&routines_dir(root), &mut files);
     files
         .into_iter()
         .filter_map(|p| read(&p).ok())
@@ -326,6 +327,9 @@ pub fn paste(parent_dir: &Path, routine: &Routine) -> AppResult<(Routine, PathBu
     fs::create_dir_all(parent_dir)?;
     let mut routine = routine.clone();
     routine.id = uuid::Uuid::new_v4().to_string();
+    // A paste re-serializes with the current struct shape, so it always
+    // writes a current-version document, whatever the snapshot claimed.
+    routine.schema_version = super::schema::SCHEMA_VERSION;
     // A sibling already wearing this display name gets a visible "copy" suffix.
     let base = crate::storage::workspace::safe_base(&routine.name);
     if parent_dir.join(format!("{base}{EXT}")).exists() {
@@ -397,7 +401,7 @@ pub fn detach_references(
     let mut touched = std::collections::HashSet::new();
 
     let mut files = Vec::new();
-    collect_routine_files(&dir(root), &mut files);
+    collect_routine_files(&routines_dir(root), &mut files);
     for path in files {
         let Ok(mut routine) = read_yaml::<Routine>(&path) else {
             continue;
@@ -483,7 +487,7 @@ mod tests {
     #[test]
     fn duplicate_routine_gets_fresh_identity() {
         let root = temp();
-        let (original, path) = create(&dir(&root), "Flow").unwrap();
+        let (original, path) = create(&routines_dir(&root), "Flow").unwrap();
 
         let (copy, copy_path) = duplicate(&path).unwrap();
         assert_ne!(copy.id, original.id);
@@ -498,7 +502,7 @@ mod tests {
     #[test]
     fn save_renames_the_file_to_follow_the_name() {
         let root = temp();
-        let rdir = dir(&root);
+        let rdir = routines_dir(&root);
         let (mut routine, path) = create(&rdir, "Flow").unwrap();
 
         routine.name = "Signup flow".into();
@@ -524,7 +528,7 @@ mod tests {
     #[test]
     fn folders_hold_routines_and_move_both_ways() {
         let root = temp();
-        let rdir = dir(&root);
+        let rdir = routines_dir(&root);
         let (_, rpath) = create(&rdir, "Solo").unwrap();
         let folder = create_folder(&rdir, "Group").unwrap();
 
@@ -558,7 +562,7 @@ mod tests {
     #[test]
     fn rename_follows_file_for_routine_and_folder() {
         let root = temp();
-        let rdir = dir(&root);
+        let rdir = routines_dir(&root);
         let (_, path) = create(&rdir, "Old").unwrap();
 
         let renamed = rename_node(&path, "New Name").unwrap();
@@ -577,7 +581,7 @@ mod tests {
     #[test]
     fn manual_order_wins_and_survives_rename() {
         let root = temp();
-        let rdir = dir(&root);
+        let rdir = routines_dir(&root);
         create(&rdir, "Alpha").unwrap();
         create(&rdir, "Beta").unwrap();
         create(&rdir, "Gamma").unwrap();
@@ -607,7 +611,7 @@ mod tests {
             crate::storage::workspace::create_request(&reqs, "Price A").unwrap();
 
         // Put the referencing routine inside a nested folder.
-        let folder = create_folder(&dir(&root), "Nested").unwrap();
+        let folder = create_folder(&routines_dir(&root), "Nested").unwrap();
         let (mut routine, r_path) = create(&folder, "Flow").unwrap();
         routine.steps = vec![Step::Request {
             id: id(),
@@ -636,7 +640,7 @@ mod tests {
     #[test]
     fn paste_routine_and_folder_get_fresh_ids() {
         let root = temp();
-        let rdir = dir(&root);
+        let rdir = routines_dir(&root);
         let (original, _) = create(&rdir, "Flow").unwrap();
 
         // Same-name paste into the same dir gets a fresh id + "copy" suffix.
@@ -669,7 +673,7 @@ mod tests {
         // seeded routine has a branch → recursive count > top-level (3)
         assert_eq!(step_count(&t[0]), 5);
 
-        let (r, path) = create(&dir(&root), "My Flow").unwrap();
+        let (r, path) = create(&routines_dir(&root), "My Flow").unwrap();
         assert!(path.exists());
         assert_eq!(read(&path).unwrap().id, r.id);
 

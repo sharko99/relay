@@ -44,7 +44,7 @@ starter files. Structure:
 │   └── .order.yaml             # optional: manual sidebar order for this dir
 ├── vaults/
 │   └── <Name>.vault.yaml       # one vault per file
-├── mcp.relay.yaml              # optional: MCP server configs (created on demand)
+├── mcp.relay.yaml              # optional: MCP config (client servers + Relay's own server)
 └── .relay/                     # internal state (gitignored)
     ├── history.db              # SQLite: response history, routine runs, webhook captures
     └── webhook.yaml            # webhook listener channel URL (created on first use)
@@ -55,8 +55,8 @@ Key facts:
   the `name` renames the file; sibling name collisions get a ` 2`, ` 3`, … suffix on
   both the file and the stored name.
 - `requests/`, `routines/`, and `vaults/` are always ensured on open. `mcp.relay.yaml`
-  is written only once you add an MCP server. `.relay/history.db` is created on the
-  first send.
+  is written only once you add an MCP server or enable Relay's own MCP server.
+  `.relay/history.db` is created on the first send.
 - `.order.yaml` (per directory) is a YAML list of entry file names; listed entries sort
   first in that order, the rest fall back to folders-first alphabetical. Editing it is
   optional and best-effort.
@@ -138,7 +138,16 @@ out.
 - `{ type: multipart, value: { fields: MultipartField[] } }`
   where `MultipartField` = `{ name, value, filePath?, contentType?, enabled }`; when
   `filePath` is set the part is uploaded as a file, otherwise `value` is sent as text.
-- `{ type: file, value: { path, contentType } }`
+- `{ type: file, value: { path, contentType } }` — the file at `path` is sent raw as
+  the body; `contentType` (optional) becomes the Content-Type header, omitted when null.
+- `{ type: graphql, value: { query, variables } }` — sent as a JSON POST
+  `{"query": …, "variables": …}` with `Content-Type: application/json`. `variables` is a
+  raw JSON string (blank or unparseable → `null`). Both `query` and `variables` carry
+  `{{references}}`.
+
+File paths (`file` body `path`, multipart `filePath`) are absolute; a leading `~`
+expands to the home directory. The `path` may contain `{{references}}`, resolved
+at send time like any other field.
 
 ### Example request file
 
@@ -223,6 +232,7 @@ a `name` (its `{{slug}}` handle — see the reference grammar). Step kinds:
 | `select`    | `source: string`, `label: string`, `capture: string`               | PAUSES the run; operator picks one item from an array; the item is stored under `capture`. |
 | `prompt`    | `var: string`, `label: string`, `default?: string`                 | PAUSES the run; operator enters a scalar, stored under `var`.                |
 | `condition` | `condition: Condition`, `thenBranch: Step[]`, `elseBranch: Step[]`  | Evaluates a predicate, then runs one branch.                                |
+| `assert`    | `condition: Condition`                                               | A test: the condition must hold or the step FAILS (stopping the run unless `continueOnError`). The failure detail names the rules that didn't hold and what their left side resolved to. |
 
 `extract.captures[]`: `{ var: string, path: string }` — `path` is a run-context value
 path (see grammar); it may embed refs, e.g. `items.{{idx}}.id`.
@@ -234,7 +244,7 @@ the variable the chosen item is stored under (whole item, JSON-stringified).
 `prompt`: `var` is where the entered text lands; `label` is the question shown;
 `default` pre-fills the answer.
 
-`condition.condition` (`Condition`):
+`condition.condition` / `assert.condition` (`Condition`):
 - `combinator`: `and` | `or` | `xor` (all pass / any passes / exactly one passes).
 - `rules`: `[{ left, op, right }]`.
   - `op` (`RuleOp`): `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `exists`,
@@ -367,7 +377,8 @@ steps:
 ## The `{{reference}}` grammar
 
 Inside a routine, any request text surface — the URL, header/query values, body text,
-form/multipart field values, file path — is interpolated at send time. A reference is
+form/multipart field values, file path, GraphQL query/variables — is interpolated at
+send time. A reference is
 `{{ … }}`. Unresolved references are a hard error that fails the step (so broken flows
 fail loudly instead of sending garbage).
 
@@ -499,16 +510,18 @@ to read secret values from disk; the file only records that a key *is* a secret.
 
 ## MCP (Model Context Protocol)
 
-Relay acts as an **MCP client**: it connects out to external MCP servers (over the stdio
-transport) and lets you browse and invoke their tools and resources from inside Relay.
-It is not an MCP server itself.
+Relay plays both MCP roles. As a **client** it connects out to external MCP servers and
+lets you browse and invoke their tools from inside Relay. As a **server** it lets agents
+(Claude Code, Claude Desktop, …) connect to Relay and drive this workspace: browse,
+send and create requests, run routines — with `{{key}}` references resolving inside
+Relay, so vault secrets never appear in tool results.
 
-Server configs are persisted in a single workspace file, **`mcp.relay.yaml`** at the
-workspace root (created on demand when you add a server):
+All MCP configuration lives in one workspace file, **`mcp.relay.yaml`** at the root
+(created on demand):
 
 ```yaml
 schemaVersion: 1
-servers:
+servers:                        # client side: external servers Relay connects to
   - id: fs-01
     name: Filesystem
     command: npx
@@ -520,7 +533,41 @@ servers:
       - name: LOG_LEVEL
         value: info
         enabled: true
+serve:                          # server side: Relay's own MCP server
+  enabled: true
+  port: 7352
 ```
+
+### Relay as MCP server
+
+When `serve.enabled` is true (Manage MCP Servers → "Serve this workspace"), Relay
+listens on **`http://127.0.0.1:<port>/mcp`** (streamable HTTP; default port 7352,
+loopback only). Connect Claude Code with:
+
+```
+claude mcp add --transport http relay http://127.0.0.1:7352/mcp
+```
+
+Tools:
+- **list_requests** / **get_request** / **create_request** — browse and author workspace
+  requests. Creation is journaled: the user can undo it in the app.
+- **send_request** — send a saved request through Relay's engine (auth, cookies,
+  `{{key}}` resolution); the response lands in the request's in-app history.
+- **send_http** — send an ad-hoc request through the engine without saving it; url,
+  headers, query and body may use `{{key}}` references.
+- **list_routines** / **run_routine** — run a routine and get the per-step report
+  (inputs can be supplied by name). Routines that pause for operator input
+  (`select`/`prompt` steps) are refused — run those from the app.
+- **list_vaults** — vault/variant/key names only, so agents know which `{{key}}`
+  references exist. Values are never returned; secret keys are flagged.
+- **list_history** — recent sends of a request.
+
+Environment rules: tool calls resolve against the app's active (vault, variant) unless
+the call passes `vault`/`variant`; a routine's own binding takes precedence over the
+active selection. Resolved secret values are redacted (`•••••`) from every result. The
+`relay://guide` resource serves this document.
+
+### Relay as MCP client
 
 `McpServerConfig`: `{ id, name, command, args: string[], env: KeyValue[] }`. On connect,
 Relay spawns `command args…` with the given env vars, speaks newline-delimited JSON-RPC
@@ -536,7 +583,7 @@ Operations Relay supports:
   `{ content: [{ contentType, text? }], isError }`.
 - **list resources** (`resources/list`) — each is `{ uri, name, description?, mimeType? }`.
 
-(Today MCP servers are managed from Relay's UI; they are configured, connected, and
+(Client-side servers are managed from Relay's UI; they are configured, connected, and
 invoked manually rather than being wired into request/routine execution.)
 
 ## Running routines

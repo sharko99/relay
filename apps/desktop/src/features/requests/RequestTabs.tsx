@@ -93,6 +93,7 @@ export function RequestTabs({
         {tab === 'body' && (
           <BodyEditor
             requestId={requestId}
+            request={request}
             body={request.body}
             extraVars={extraVars}
             onChange={(body) => onChange({ ...request, body })}

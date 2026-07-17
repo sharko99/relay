@@ -27,6 +27,11 @@ pub enum AppError {
     /// The user stopped an in-flight send — a state, not a failure.
     #[error("cancelled: {0}")]
     Cancelled(String),
+
+    /// A file changed on disk since the undo journal recorded it, so the
+    /// restore was refused (docs/design/undo.md).
+    #[error("conflict: {0}")]
+    Conflict(String),
 }
 
 impl From<reqwest::Error> for AppError {

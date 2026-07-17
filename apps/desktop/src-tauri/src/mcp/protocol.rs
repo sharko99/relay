@@ -27,6 +27,39 @@ pub struct McpServerConfig {
     pub env: Vec<KeyValue>,
 }
 
+/// Configuration for Relay's own MCP server (agents connecting *to* Relay).
+/// Persisted alongside the client server list in `mcp.relay.yaml`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServeConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_serve_port")]
+    pub port: u16,
+}
+
+/// 7352 spells RELA(Y) on a phone keypad.
+fn default_serve_port() -> u16 {
+    7352
+}
+
+impl Default for McpServeConfig {
+    fn default() -> Self {
+        McpServeConfig {
+            enabled: false,
+            port: default_serve_port(),
+        }
+    }
+}
+
+/// Live status of Relay's own MCP server.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServeStatus {
+    pub running: bool,
+    pub port: u16,
+}
+
 /// Returned after a successful connect/initialize handshake.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]

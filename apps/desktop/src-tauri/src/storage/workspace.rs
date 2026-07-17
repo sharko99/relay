@@ -34,13 +34,19 @@ pub fn default_root() -> AppResult<PathBuf> {
     Ok(home.join("Relay"))
 }
 
+/// The bundled workspace guide with the app version substituted in — the same
+/// text `deploy_agent_guides` writes, also served as an MCP resource.
+pub fn agent_guide() -> String {
+    LLMS_TEMPLATE.replace("__RELAY_VERSION__", env!("CARGO_PKG_VERSION"))
+}
+
 /// Write the bundled workspace guide (formats for requests/routines/vaults/MCP)
 /// to the workspace root as both `llms.txt` and `CLAUDE.md` (the latter carrying
 /// a header that steers Claude Code away from re-reading the identical
 /// `llms.txt`). Each is refreshed whenever the app version that wrote it differs
 /// from the current one. Best-effort; a failure never blocks opening.
 pub fn deploy_agent_guides(root: &Path) -> AppResult<()> {
-    let guide = LLMS_TEMPLATE.replace("__RELAY_VERSION__", env!("CARGO_PKG_VERSION"));
+    let guide = agent_guide();
     deploy_guide(&root.join(LLMS_FILE), &guide)?;
     deploy_guide(&root.join(CLAUDE_FILE), &format!("{CLAUDE_WARNING}{guide}"))?;
     Ok(())
@@ -251,6 +257,9 @@ pub fn paste_request(parent_dir: &Path, node: &RequestNode) -> AppResult<(Reques
     fs::create_dir_all(parent_dir)?;
     let mut node = node.clone();
     node.id = uuid::Uuid::new_v4().to_string();
+    // A paste re-serializes with the current struct shape, so it always
+    // writes a current-version document, whatever the snapshot claimed.
+    node.schema_version = super::schema::SCHEMA_VERSION;
     // A sibling already wearing this display name gets a visible suffix.
     if parent_dir
         .join(format!("{}{REQUEST_EXT}", safe_base(&node.name)))

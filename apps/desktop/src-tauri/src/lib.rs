@@ -16,6 +16,7 @@ mod menu;
 mod oauth;
 mod routine;
 mod storage;
+mod undo;
 mod util;
 mod vault;
 mod watch;
@@ -37,6 +38,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::import_bruno,
         ipc::export_postman,
         ipc::export_vault_env,
+        ipc::export_code_bundle,
+        ipc::introspect_graphql,
         ipc::oauth_begin,
         ipc::oauth_cancel,
         ipc::oauth_status,
@@ -52,12 +55,15 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::create_request,
         ipc::create_folder,
         ipc::rename_node,
-        ipc::duplicate_request,
+        ipc::duplicate_requests,
         ipc::paste_request,
         ipc::paste_folder,
-        ipc::delete_node,
-        ipc::move_node,
+        ipc::delete_nodes,
+        ipc::move_nodes,
         ipc::set_node_order,
+        ipc::undo,
+        ipc::redo,
+        ipc::undo_status,
         ipc::list_vaults,
         ipc::read_vault,
         ipc::save_vault,
@@ -82,6 +88,12 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::mcp_list_tools,
         ipc::mcp_list_resources,
         ipc::mcp_call_tool,
+        ipc::mcp_serve_config,
+        ipc::mcp_set_serve_config,
+        ipc::mcp_serve_start,
+        ipc::mcp_serve_stop,
+        ipc::mcp_serve_status,
+        ipc::mcp_serve_set_env,
         ipc::ai_available,
         ipc::ai_suggest_name,
         ipc::list_routines,
@@ -90,19 +102,21 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::create_routine,
         ipc::create_routine_folder,
         ipc::rename_routine_node,
-        ipc::move_routine_node,
+        ipc::move_routine_nodes,
         ipc::set_routine_order,
         ipc::paste_routine,
         ipc::paste_routine_folder,
-        ipc::duplicate_routine,
+        ipc::duplicate_routines,
         ipc::run_routine,
         ipc::run_routine_steps,
         ipc::cancel_run,
         ipc::submit_run_input,
-        ipc::delete_routine,
+        ipc::delete_routines,
         ipc::reveal_in_finder,
         ipc::available_editors,
         ipc::open_in_editor,
+        ipc::inspect_body_file,
+        ipc::dragged_file_paths,
         ipc::claude_available,
         ipc::available_terminals,
         ipc::open_in_claude_code,
@@ -121,7 +135,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
             watch::WorkspaceFileChanged,
             menu::MenuAction,
             webhook::WebhookCapture,
-            webhook::WebhookStatus
+            webhook::WebhookStatus,
+            undo::UndoStatus
         ])
 }
 
@@ -136,18 +151,25 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpState::default())
+        .manage(mcp::serve::ServeState::default())
         .manage(ipc::RunControl::default())
         .manage(ipc::SendControl::default())
         .manage(ipc::PendingInput::default())
         .manage(watch::WatcherState::default())
         .manage(webhook::WebhookState::default())
         .manage(oauth::OauthCancel::default())
+        .manage(undo::UndoState::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle)?)?;
             app.on_menu_event(|app, event| menu::on_event(app, event.id()));
+            // Stream journal changes to the frontend (palette labels, keymap).
+            let status_handle = app.handle().clone();
+            tauri::Manager::state::<undo::UndoState>(app).set_notifier(move |status| {
+                let _ = tauri_specta::Event::emit(&status, &status_handle);
+            });
             Ok(())
         })
         .run(tauri::generate_context!())

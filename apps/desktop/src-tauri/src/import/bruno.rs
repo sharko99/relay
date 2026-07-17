@@ -408,16 +408,10 @@ fn map_body(selector: &str, parsed: &[Block], ctx: &mut Ctx) -> RequestBody {
                 })
                 .unwrap_or_default(),
         },
-        "graphql" => {
-            let query = find("body:graphql").map(|b| b.content.clone()).unwrap_or_default();
-            let variables = find("body:graphql:vars")
-                .and_then(|b| serde_json::from_str::<serde_json::Value>(&b.content).ok())
-                .unwrap_or(serde_json::Value::Object(Default::default()));
-            let payload = serde_json::json!({ "query": query, "variables": variables });
-            RequestBody::Json {
-                text: serde_json::to_string_pretty(&payload).unwrap_or_default(),
-            }
-        }
+        "graphql" => RequestBody::Graphql {
+            query: find("body:graphql").map(|b| b.content.clone()).unwrap_or_default(),
+            variables: find("body:graphql:vars").map(|b| b.content.clone()).unwrap_or_default(),
+        },
         other => {
             ctx.warn(format!("body mode \"{other}\" not supported"));
             RequestBody::None

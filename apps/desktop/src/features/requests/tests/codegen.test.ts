@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HttpRequest } from '@/ipc';
-import { toFetch, toPython } from '../codegen';
+import { authRows, toFetch } from '../codegen';
 
 function req(overrides: Partial<HttpRequest> = {}): HttpRequest {
   return {
@@ -74,13 +74,12 @@ describe('toFetch', () => {
 });
 
 describe('auth', () => {
-  it('bearer/basic/apikey materialize into fetch + python', () => {
+  it('bearer/basic/apikey materialize like the engine', () => {
     const bearer = toFetch(req({ auth: { type: 'bearer', token: '{{token}}' } }));
     expect(bearer).toContain('"Authorization": "Bearer {{token}}"');
-    const apiHeader = toPython(
-      req({ auth: { type: 'apiKey', key: 'X-Api-Key', value: 'k', in: 'header' } }),
-    );
-    expect(apiHeader).toContain('"X-Api-Key": "k"');
+    const apiHeader = authRows({ type: 'apiKey', key: 'X-Api-Key', value: 'k', in: 'header' });
+    expect(apiHeader.headers).toEqual([{ name: 'X-Api-Key', value: 'k', enabled: true }]);
+    expect(apiHeader.query).toEqual([]);
     const apiQuery = toFetch(
       req({
         url: 'https://api.example.com/v1/items',
@@ -92,34 +91,10 @@ describe('auth', () => {
     const basic = toFetch(req({ auth: { type: 'basic', username: 'u', password: 'p' } }));
     expect(basic).toContain(`"Authorization": "Basic ${btoa('u:p')}"`);
   });
-});
 
-describe('toPython', () => {
-  it('uses the method helper and carries the timeout', () => {
-    const code = toPython(req({ method: 'POST', body: { type: 'json', value: { text: '{}' } } }));
-    expect(code).toContain('response = requests.post(');
-    expect(code).toContain('timeout=30');
-    expect(code).toContain('"Content-Type": "application/json"');
-  });
-
-  it('falls back to requests.request for uncommon methods', () => {
-    expect(toPython(req({ method: 'PURGE' }))).toContain('requests.request("PURGE", ');
-  });
-
-  it('renders multipart as files=', () => {
-    const code = toPython(
-      req({
-        method: 'POST',
-        body: {
-          type: 'multipart',
-          value: {
-            fields: [
-              { name: 'file', value: '', filePath: '/tmp/a.pdf', contentType: null, enabled: true },
-            ],
-          },
-        },
-      }),
-    );
-    expect(code).toContain('"file": open("/tmp/a.pdf", "rb")');
+  it('skips empty auth material', () => {
+    expect(authRows({ type: 'bearer', token: '' }).headers).toEqual([]);
+    expect(authRows({ type: 'apiKey', key: '', value: 'v', in: 'header' }).headers).toEqual([]);
+    expect(authRows(undefined).headers).toEqual([]);
   });
 });

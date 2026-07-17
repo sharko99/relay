@@ -13,13 +13,103 @@ use crate::curl;
 use crate::error::{AppError, AppResult};
 use crate::history::{self, HistoryEntry, HistorySummary};
 use crate::http::{self, HttpRequest, HttpResponse};
-use crate::mcp::protocol::{McpResource, McpServerConfig, McpServerInfo, McpTool, McpToolResult};
+use crate::mcp::protocol::{
+    McpResource, McpServeConfig, McpServeStatus, McpServerConfig, McpServerInfo, McpTool,
+    McpToolResult,
+};
 use crate::mcp::{self, McpState};
 use crate::routine::{self, Routine, RoutineNode};
 use crate::storage::workspace;
 use crate::storage::{RequestNode, Workspace};
+use crate::undo::{UndoApplied, UndoState, UndoStatus};
 use crate::vault::{self, store as vault_store, Vault};
 use crate::webhook::{self, WebhookState};
+
+// ── Undo enrollment helpers ──────────────────────────────────────────────────
+// Every workspace/routine mutation below runs through `UndoState::record`
+// (CLAUDE.md system #7, docs/design/undo.md). The watch set is the paths the
+// operation may touch; destinations only known afterwards are adopted.
+
+/// The `.order.yaml` governing `path`'s position among its siblings.
+fn sibling_order(path: &std::path::Path) -> Option<PathBuf> {
+    path.parent()
+        .map(|dir| dir.join(crate::storage::order::ORDER_FILE))
+}
+
+/// Watch set for tree nodes: the nodes themselves plus each parent's order
+/// file, de-duplicated.
+fn nodes_watch(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut watch: Vec<PathBuf> = Vec::new();
+    for path in paths {
+        for candidate in [Some(path.clone()), sibling_order(path)]
+            .into_iter()
+            .flatten()
+        {
+            if !watch.contains(&candidate) {
+                watch.push(candidate);
+            }
+        }
+    }
+    watch
+}
+
+/// Order files only — for operations that leave their sources untouched
+/// (duplicates slot the copy into the parent's manual order).
+fn orders_watch(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut watch: Vec<PathBuf> = Vec::new();
+    for order in paths.iter().filter_map(|p| sibling_order(p)) {
+        if !watch.contains(&order) {
+            watch.push(order);
+        }
+    }
+    watch
+}
+
+/// "delete request" / "delete folder" / "delete 3 items" — the transaction
+/// label a toast or the palette shows after "Undid …" / "Undo …".
+fn batch_label(
+    verb: &str,
+    paths: &[PathBuf],
+    kind: fn(&std::path::Path) -> &'static str,
+) -> String {
+    match paths {
+        [only] => format!("{verb} {}", kind(only)),
+        many => format!("{verb} {} items", many.len()),
+    }
+}
+
+fn request_kind(path: &std::path::Path) -> &'static str {
+    if path.is_dir() {
+        "folder"
+    } else {
+        "request"
+    }
+}
+
+fn routine_kind(path: &std::path::Path) -> &'static str {
+    if path.is_dir() {
+        "folder"
+    } else {
+        "routine"
+    }
+}
+
+fn into_paths(paths: Vec<String>) -> Vec<PathBuf> {
+    paths.into_iter().map(PathBuf::from).collect()
+}
+
+fn path_str(path: &std::path::Path) -> String {
+    path.to_string_lossy().to_string()
+}
+
+/// A node moved by [`move_nodes`] / [`move_routine_nodes`]: the frontend
+/// remaps its held paths from these pairs.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedNode {
+    pub from: String,
+    pub to: String,
+}
 
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -126,6 +216,43 @@ pub async fn send_request(
     result
 }
 
+/// The standard GraphQL introspection document — asks the endpoint to describe
+/// its own schema so the editor can offer field/argument completion.
+const INTROSPECTION_QUERY: &str = r#"query IntrospectionQuery { __schema { queryType { name } mutationType { name } subscriptionType { name } types { ...FullType } directives { name description locations args { ...InputValue } } } }
+fragment FullType on __Type { kind name description fields(includeDeprecated: true) { name description args { ...InputValue } type { ...TypeRef } isDeprecated deprecationReason } inputFields { ...InputValue } interfaces { ...TypeRef } enumValues(includeDeprecated: true) { name description isDeprecated deprecationReason } possibleTypes { ...TypeRef } }
+fragment InputValue on __InputValue { name description type { ...TypeRef } defaultValue }
+fragment TypeRef on __Type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } } }"#;
+
+/// Introspect a GraphQL endpoint: send the standard introspection query against
+/// the request's URL/headers/auth (env-resolved like a real send, so authed and
+/// vault-backed endpoints work) and return the raw introspection JSON for the
+/// editor to build a schema from. Not cancellable — introspection is quick and
+/// the frontend caches the result per URL.
+#[tauri::command]
+#[specta::specta]
+pub async fn introspect_graphql(request: HttpRequest, env: Option<EnvRef>) -> AppResult<String> {
+    let mut request = match env {
+        Some(env) => {
+            crate::oauth::ensure_fresh(std::path::Path::new(&env.vault_path), &env.variant).await?;
+            let vars = vault_store::resolve_env(&PathBuf::from(&env.vault_path), &env.variant)?;
+            vault::resolve::interpolate_request(&request, &vars)
+        }
+        None => request,
+    };
+    // Introspection is always a POST of the introspection query, whatever the
+    // request's own method/body were.
+    request.method = "POST".into();
+    request.body = crate::http::types::RequestBody::Graphql {
+        query: INTROSPECTION_QUERY.into(),
+        variables: String::new(),
+    };
+    let response = http::engine::send(request).await?;
+    match response.body {
+        crate::http::types::ResponseBody::Text { text } => Ok(text),
+        _ => Err(AppError::InvalidRequest("endpoint returned a non-text response".into())),
+    }
+}
+
 /// Stop the in-flight send for this request id, if any.
 #[tauri::command]
 #[specta::specta]
@@ -143,28 +270,63 @@ pub fn import_curl(command: String) -> AppResult<HttpRequest> {
     curl::parse(&command)
 }
 
+/// One transaction per import: everything an importer writes lands under the
+/// requests and vaults directories, so those two subtrees are the watch set.
+/// (An import-created vault is plaintext-only, so removing its file on undo
+/// is clean; flagging a key secret later changes the file, and the conflict
+/// check then refuses the undo.)
+fn record_import(
+    undo: &UndoState,
+    root: &std::path::Path,
+    run: impl FnOnce() -> AppResult<crate::import::ImportReport>,
+) -> AppResult<crate::import::ImportReport> {
+    let watch = [root.join("requests"), root.join("vaults")];
+    undo.record("import", None, &watch, |_| run())
+}
+
 /// Import a Postman v2.x collection file into the workspace: a folder of
 /// request files (collection order pinned) plus a vault from its variables.
 #[tauri::command]
 #[specta::specta]
-pub fn import_postman(root: String, path: String) -> AppResult<crate::import::ImportReport> {
-    crate::import::postman::import(&PathBuf::from(root), &PathBuf::from(path))
+pub fn import_postman(
+    undo: tauri::State<'_, UndoState>,
+    root: String,
+    path: String,
+) -> AppResult<crate::import::ImportReport> {
+    let root = PathBuf::from(root);
+    record_import(&undo, &root, || {
+        crate::import::postman::import(&root, &PathBuf::from(path))
+    })
 }
 
 /// Import an OpenAPI 3.x spec (JSON or YAML): a folder per tag, one request
 /// per operation, plus a vault with baseUrl and security keys.
 #[tauri::command]
 #[specta::specta]
-pub fn import_openapi(root: String, path: String) -> AppResult<crate::import::ImportReport> {
-    crate::import::openapi::import(&PathBuf::from(root), &PathBuf::from(path))
+pub fn import_openapi(
+    undo: tauri::State<'_, UndoState>,
+    root: String,
+    path: String,
+) -> AppResult<crate::import::ImportReport> {
+    let root = PathBuf::from(root);
+    record_import(&undo, &root, || {
+        crate::import::openapi::import(&root, &PathBuf::from(path))
+    })
 }
 
 /// Import a Bruno collection directory (bruno.json at its root): folders,
 /// seq-ordered requests, and environments as one vault's variants.
 #[tauri::command]
 #[specta::specta]
-pub fn import_bruno(root: String, path: String) -> AppResult<crate::import::ImportReport> {
-    crate::import::bruno::import(&PathBuf::from(root), &PathBuf::from(path))
+pub fn import_bruno(
+    undo: tauri::State<'_, UndoState>,
+    root: String,
+    path: String,
+) -> AppResult<crate::import::ImportReport> {
+    let root = PathBuf::from(root);
+    record_import(&undo, &root, || {
+        crate::import::bruno::import(&root, &PathBuf::from(path))
+    })
 }
 
 /// Export the workspace's requests as a Postman v2.1 collection; returns the
@@ -180,6 +342,28 @@ pub fn export_postman(root: String, dest: String) -> AppResult<u32> {
 #[specta::specta]
 pub fn export_vault_env(vault_path: String, variant_id: String, dest: String) -> AppResult<()> {
     crate::export::env::export(&PathBuf::from(vault_path), &variant_id, &PathBuf::from(dest))
+}
+
+/// Write a generated code bundle into `<dest>/<bundle_name>`. Env files are
+/// composed here so secret values never cross to the frontend (CLAUDE.md #8).
+#[tauri::command]
+#[specta::specta]
+pub fn export_code_bundle(
+    dest: String,
+    bundle_name: String,
+    files: Vec<crate::export::code_bundle::BundleFile>,
+    env: Option<crate::export::code_bundle::BundleEnvSpec>,
+) -> AppResult<crate::export::code_bundle::CodeBundleReport> {
+    let (dir, files) = crate::export::code_bundle::write_bundle(
+        &PathBuf::from(dest),
+        &bundle_name,
+        &files,
+        env.as_ref(),
+    )?;
+    Ok(crate::export::code_bundle::CodeBundleReport {
+        dir: dir.to_string_lossy().into_owned(),
+        files,
+    })
 }
 
 // ── OAuth ───────────────────────────────────────────────────────────────────
@@ -250,6 +434,8 @@ fn open_workspace_at(
     // Auto-refresh is best-effort: a failed watcher must not block opening.
     let _ = crate::watch::start(app, watcher, root);
     crate::storage::config::record_open(root);
+    // Point the undo journal here; switching roots clears it.
+    tauri::Manager::state::<UndoState>(app).rebind(root);
     Ok(ws)
 }
 
@@ -338,88 +524,224 @@ pub fn read_request(path: String) -> AppResult<RequestNode> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn save_request(path: String, node: RequestNode) -> AppResult<()> {
-    workspace::save_request(&PathBuf::from(path), &node)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn create_request(parent_dir: String, name: String) -> AppResult<CreatedRequest> {
-    let (node, path) = workspace::create_request(&PathBuf::from(parent_dir), &name)?;
-    Ok(CreatedRequest {
-        node,
-        path: path.to_string_lossy().to_string(),
+pub fn save_request(
+    undo: tauri::State<'_, UndoState>,
+    path: String,
+    node: RequestNode,
+) -> AppResult<()> {
+    let p = PathBuf::from(&path);
+    // Coalesced by path: a debounced typing burst is one undo step.
+    let coalesce = Some(format!("save-request:{path}"));
+    undo.record("edit request", coalesce, std::slice::from_ref(&p), |_| {
+        workspace::save_request(&p, &node)
     })
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn create_folder(parent_dir: String, name: String) -> AppResult<String> {
-    let path = workspace::create_folder(&PathBuf::from(parent_dir), &name)?;
-    Ok(path.to_string_lossy().to_string())
+pub fn create_request(
+    undo: tauri::State<'_, UndoState>,
+    parent_dir: String,
+    name: String,
+) -> AppResult<CreatedRequest> {
+    undo.record("new request", None, &[], |tx| {
+        let (node, path) = workspace::create_request(&PathBuf::from(parent_dir), &name)?;
+        tx.adopt(&path);
+        Ok(CreatedRequest {
+            node,
+            path: path_str(&path),
+        })
+    })
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn rename_node(path: String, new_name: String) -> AppResult<String> {
-    let dest = workspace::rename(&PathBuf::from(path), &new_name)?;
-    Ok(dest.to_string_lossy().to_string())
+pub fn create_folder(
+    undo: tauri::State<'_, UndoState>,
+    parent_dir: String,
+    name: String,
+) -> AppResult<String> {
+    undo.record("new folder", None, &[], |tx| {
+        let path = workspace::create_folder(&PathBuf::from(parent_dir), &name)?;
+        tx.adopt(&path);
+        Ok(path_str(&path))
+    })
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn duplicate_request(path: String) -> AppResult<CreatedRequest> {
-    let (node, dest) = workspace::duplicate_request(&PathBuf::from(path))?;
-    Ok(CreatedRequest {
-        node,
-        path: dest.to_string_lossy().to_string(),
+pub fn rename_node(
+    undo: tauri::State<'_, UndoState>,
+    path: String,
+    new_name: String,
+) -> AppResult<String> {
+    let p = PathBuf::from(path);
+    let label = format!("rename {}", request_kind(&p));
+    undo.record(&label, None, &nodes_watch(std::slice::from_ref(&p)), |tx| {
+        let dest = workspace::rename(&p, &new_name)?;
+        tx.adopt(&dest);
+        Ok(path_str(&dest))
+    })
+}
+
+/// Copy each request to a "<name> copy" alongside its source. A source that
+/// vanished mid-batch is skipped, matching the sidebar's tolerance.
+#[tauri::command]
+#[specta::specta]
+pub fn duplicate_requests(
+    undo: tauri::State<'_, UndoState>,
+    paths: Vec<String>,
+) -> AppResult<Vec<CreatedRequest>> {
+    let paths = into_paths(paths);
+    let label = batch_label("duplicate", &paths, request_kind);
+    // Sources don't change; only the copies (adopted) and order slots do.
+    undo.record(&label, None, &orders_watch(&paths), |tx| {
+        let mut created = Vec::new();
+        for path in &paths {
+            let Ok((node, dest)) = workspace::duplicate_request(path) else {
+                continue;
+            };
+            tx.adopt(&dest);
+            created.push(CreatedRequest {
+                node,
+                path: path_str(&dest),
+            });
+        }
+        Ok(created)
     })
 }
 
 /// Paste a request snapshot into a directory under a fresh id.
 #[tauri::command]
 #[specta::specta]
-pub fn paste_request(parent_dir: String, node: RequestNode) -> AppResult<CreatedRequest> {
-    let (node, path) = workspace::paste_request(&PathBuf::from(parent_dir), &node)?;
-    Ok(CreatedRequest {
-        node,
-        path: path.to_string_lossy().to_string(),
+pub fn paste_request(
+    undo: tauri::State<'_, UndoState>,
+    parent_dir: String,
+    node: RequestNode,
+) -> AppResult<CreatedRequest> {
+    undo.record("paste request", None, &[], |tx| {
+        let (node, path) = workspace::paste_request(&PathBuf::from(parent_dir), &node)?;
+        tx.adopt(&path);
+        Ok(CreatedRequest {
+            node,
+            path: path_str(&path),
+        })
     })
 }
 
 /// Deep-copy a folder into a directory; contained requests get fresh ids.
 #[tauri::command]
 #[specta::specta]
-pub fn paste_folder(src: String, dest_dir: String) -> AppResult<String> {
-    let dest = workspace::paste_folder(&PathBuf::from(src), &PathBuf::from(dest_dir))?;
-    Ok(dest.to_string_lossy().to_string())
+pub fn paste_folder(
+    undo: tauri::State<'_, UndoState>,
+    src: String,
+    dest_dir: String,
+) -> AppResult<String> {
+    undo.record("paste folder", None, &[], |tx| {
+        let dest = workspace::paste_folder(&PathBuf::from(src), &PathBuf::from(dest_dir))?;
+        tx.adopt(&dest);
+        Ok(path_str(&dest))
+    })
 }
 
-/// Delete a request or folder. Routine steps referencing deleted requests are
-/// first detached into isolated copies holding the request's final state;
-/// returns the ids whose references were detached.
+/// Delete requests/folders as one undoable transaction. Routine steps
+/// referencing deleted requests are first detached into isolated copies
+/// holding the request's final state; returns the ids whose references were
+/// detached. A path a sibling folder already removed is skipped.
 #[tauri::command]
 #[specta::specta]
-pub fn delete_node(root: String, path: String) -> AppResult<Vec<String>> {
-    let p = PathBuf::from(&path);
-    let snapshots = workspace::collect_requests(&p);
-    workspace::delete_node(&p)?;
-    routine::store::detach_references(&PathBuf::from(root), &snapshots)
+pub fn delete_nodes(
+    undo: tauri::State<'_, UndoState>,
+    root: String,
+    paths: Vec<String>,
+) -> AppResult<Vec<String>> {
+    let root = PathBuf::from(root);
+    let paths = into_paths(paths);
+    let label = batch_label("delete", &paths, request_kind);
+    // Detaching can rewrite any routine, so the routines tree rides along.
+    let mut watch = nodes_watch(&paths);
+    watch.push(routine::store::routines_dir(&root));
+    undo.record(&label, None, &watch, |_| {
+        let snapshots: Vec<_> = paths
+            .iter()
+            .flat_map(|p| workspace::collect_requests(p))
+            .collect();
+        for path in &paths {
+            if path.exists() {
+                workspace::delete_node(path)?;
+            }
+        }
+        routine::store::detach_references(&root, &snapshots)
+    })
 }
 
+/// Move requests/folders into `new_parent_dir` as one undoable transaction.
+/// Invalid moves (a folder into its own subtree) are skipped; the returned
+/// pairs tell the frontend how to remap its held paths.
 #[tauri::command]
 #[specta::specta]
-pub fn move_node(path: String, new_parent_dir: String) -> AppResult<String> {
-    let dest = workspace::move_node(&PathBuf::from(path), &PathBuf::from(new_parent_dir))?;
-    Ok(dest.to_string_lossy().to_string())
+pub fn move_nodes(
+    undo: tauri::State<'_, UndoState>,
+    paths: Vec<String>,
+    new_parent_dir: String,
+) -> AppResult<Vec<MovedNode>> {
+    let parent = PathBuf::from(new_parent_dir);
+    let paths = into_paths(paths);
+    let label = batch_label("move", &paths, request_kind);
+    undo.record(&label, None, &nodes_watch(&paths), |tx| {
+        let mut moved = Vec::new();
+        for path in &paths {
+            let Ok(dest) = workspace::move_node(path, &parent) else {
+                continue;
+            };
+            tx.adopt(&dest);
+            moved.push(MovedNode {
+                from: path_str(path),
+                to: path_str(&dest),
+            });
+        }
+        Ok(moved)
+    })
 }
 
 /// Persist the manual sidebar order for a directory: the full list of entry
 /// file names (requests and folders) in display order.
 #[tauri::command]
 #[specta::specta]
-pub fn set_node_order(dir: String, names: Vec<String>) -> AppResult<()> {
-    workspace::set_order(&PathBuf::from(dir), &names)
+pub fn set_node_order(
+    undo: tauri::State<'_, UndoState>,
+    dir: String,
+    names: Vec<String>,
+) -> AppResult<()> {
+    let dir = PathBuf::from(dir);
+    let order = dir.join(crate::storage::order::ORDER_FILE);
+    undo.record("reorder", None, &[order], |_| {
+        workspace::set_order(&dir, &names)
+    })
+}
+
+// ── Undo / redo ──────────────────────────────────────────────────────────────
+
+/// Undo the newest journaled transaction (docs/design/undo.md). Refuses with
+/// `Conflict` when the disk no longer matches what was recorded.
+#[tauri::command]
+#[specta::specta]
+pub fn undo(state: tauri::State<'_, UndoState>) -> AppResult<UndoApplied> {
+    state.undo()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn redo(state: tauri::State<'_, UndoState>) -> AppResult<UndoApplied> {
+    state.redo()
+}
+
+/// Stack-top labels for initial hydration; changes stream as `UndoStatus`
+/// events afterwards.
+#[tauri::command]
+#[specta::specta]
+pub fn undo_status(state: tauri::State<'_, UndoState>) -> UndoStatus {
+    state.status()
 }
 
 // ── Vaults & environments ────────────────────────────────────────────────────
@@ -623,6 +945,75 @@ pub async fn mcp_list_tools(
     state.list_tools(&id).await
 }
 
+// Relay's own MCP server (agents connect *to* Relay) ──────────────────────────
+
+#[tauri::command]
+#[specta::specta]
+pub fn mcp_serve_config(root: String) -> AppResult<McpServeConfig> {
+    mcp::store::serve_config(&PathBuf::from(root))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mcp_set_serve_config(root: String, config: McpServeConfig) -> AppResult<()> {
+    mcp::store::set_serve_config(&PathBuf::from(root), &config)
+}
+
+fn serve_env(env: Option<EnvRef>) -> Option<mcp::serve::ActiveEnv> {
+    env.map(|e| mcp::serve::ActiveEnv {
+        vault_path: PathBuf::from(e.vault_path),
+        variant: e.variant,
+    })
+}
+
+/// Start Relay's MCP server for `root`, replacing any server already running
+/// (a workspace switch re-points it). Returns the bound port.
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_serve_start(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, mcp::serve::ServeState>,
+    root: String,
+    port: u16,
+    env: Option<EnvRef>,
+) -> AppResult<u16> {
+    state
+        .start(
+            PathBuf::from(root),
+            port,
+            serve_env(env),
+            mcp::serve::UndoHook::App(app),
+        )
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mcp_serve_stop(state: tauri::State<'_, mcp::serve::ServeState>) {
+    state.stop();
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn mcp_serve_status(state: tauri::State<'_, mcp::serve::ServeState>) -> McpServeStatus {
+    let port = state.port();
+    McpServeStatus {
+        running: port.is_some(),
+        port: port.unwrap_or(0),
+    }
+}
+
+/// Keep tool calls resolving against the environment selected in the app.
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_serve_set_env(
+    state: tauri::State<'_, mcp::serve::ServeState>,
+    env: Option<EnvRef>,
+) -> AppResult<()> {
+    state.set_env(serve_env(env)).await;
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_list_resources(
@@ -650,73 +1041,153 @@ pub fn read_routine(path: String) -> AppResult<Routine> {
 /// the settled routine and its possibly-moved path come back to the caller.
 #[tauri::command]
 #[specta::specta]
-pub fn save_routine(path: String, routine: Routine) -> AppResult<CreatedRoutine> {
-    let (routine, dest) = routine::store::save(&PathBuf::from(path), &routine)?;
-    Ok(CreatedRoutine {
-        routine,
-        path: dest.to_string_lossy().to_string(),
-    })
+pub fn save_routine(
+    undo: tauri::State<'_, UndoState>,
+    path: String,
+    routine: Routine,
+) -> AppResult<CreatedRoutine> {
+    let p = PathBuf::from(path);
+    // Coalesced by the routine's stable id — the file can move mid-burst.
+    let coalesce = format!("save-routine:{}", routine.id);
+    undo.record(
+        "edit routine",
+        Some(coalesce),
+        &nodes_watch(std::slice::from_ref(&p)),
+        |tx| {
+            let (routine, dest) = routine::store::save(&p, &routine)?;
+            tx.adopt(&dest);
+            Ok(CreatedRoutine {
+                routine,
+                path: path_str(&dest),
+            })
+        },
+    )
 }
 
 /// Create a routine under `parent_dir` (the routines root or a subfolder).
 #[tauri::command]
 #[specta::specta]
-pub fn create_routine(parent_dir: String, name: String) -> AppResult<CreatedRoutine> {
-    let (routine, path) = routine::store::create(&PathBuf::from(parent_dir), &name)?;
-    Ok(CreatedRoutine {
-        routine,
-        path: path.to_string_lossy().to_string(),
+pub fn create_routine(
+    undo: tauri::State<'_, UndoState>,
+    parent_dir: String,
+    name: String,
+) -> AppResult<CreatedRoutine> {
+    undo.record("new routine", None, &[], |tx| {
+        let (routine, path) = routine::store::create(&PathBuf::from(parent_dir), &name)?;
+        tx.adopt(&path);
+        Ok(CreatedRoutine {
+            routine,
+            path: path_str(&path),
+        })
     })
 }
 
 /// Create a routine folder (a real directory) under `parent_dir`.
 #[tauri::command]
 #[specta::specta]
-pub fn create_routine_folder(parent_dir: String, name: String) -> AppResult<String> {
-    let path = routine::store::create_folder(&PathBuf::from(parent_dir), &name)?;
-    Ok(path.to_string_lossy().to_string())
+pub fn create_routine_folder(
+    undo: tauri::State<'_, UndoState>,
+    parent_dir: String,
+    name: String,
+) -> AppResult<String> {
+    undo.record("new folder", None, &[], |tx| {
+        let path = routine::store::create_folder(&PathBuf::from(parent_dir), &name)?;
+        tx.adopt(&path);
+        Ok(path_str(&path))
+    })
 }
 
 /// Rename a routine or folder; the file (and a routine's stored name) follow.
 #[tauri::command]
 #[specta::specta]
-pub fn rename_routine_node(path: String, new_name: String) -> AppResult<String> {
-    let dest = routine::store::rename_node(&PathBuf::from(path), &new_name)?;
-    Ok(dest.to_string_lossy().to_string())
+pub fn rename_routine_node(
+    undo: tauri::State<'_, UndoState>,
+    path: String,
+    new_name: String,
+) -> AppResult<String> {
+    let p = PathBuf::from(path);
+    let label = format!("rename {}", routine_kind(&p));
+    undo.record(&label, None, &nodes_watch(std::slice::from_ref(&p)), |tx| {
+        let dest = routine::store::rename_node(&p, &new_name)?;
+        tx.adopt(&dest);
+        Ok(path_str(&dest))
+    })
 }
 
-/// Move a routine or folder into `new_parent_dir`.
+/// Move routines/folders into `new_parent_dir` as one undoable transaction.
+/// Same contract as [`move_nodes`].
 #[tauri::command]
 #[specta::specta]
-pub fn move_routine_node(path: String, new_parent_dir: String) -> AppResult<String> {
-    let dest = routine::store::move_node(&PathBuf::from(path), &PathBuf::from(new_parent_dir))?;
-    Ok(dest.to_string_lossy().to_string())
+pub fn move_routine_nodes(
+    undo: tauri::State<'_, UndoState>,
+    paths: Vec<String>,
+    new_parent_dir: String,
+) -> AppResult<Vec<MovedNode>> {
+    let parent = PathBuf::from(new_parent_dir);
+    let paths = into_paths(paths);
+    let label = batch_label("move", &paths, routine_kind);
+    undo.record(&label, None, &nodes_watch(&paths), |tx| {
+        let mut moved = Vec::new();
+        for path in &paths {
+            let Ok(dest) = routine::store::move_node(path, &parent) else {
+                continue;
+            };
+            tx.adopt(&dest);
+            moved.push(MovedNode {
+                from: path_str(path),
+                to: path_str(&dest),
+            });
+        }
+        Ok(moved)
+    })
 }
 
 /// Persist a routines directory's manual sidebar order (`.order.yaml`).
 #[tauri::command]
 #[specta::specta]
-pub fn set_routine_order(dir: String, names: Vec<String>) -> AppResult<()> {
-    crate::storage::order::set_order(&PathBuf::from(dir), &names)
+pub fn set_routine_order(
+    undo: tauri::State<'_, UndoState>,
+    dir: String,
+    names: Vec<String>,
+) -> AppResult<()> {
+    let dir = PathBuf::from(dir);
+    let order = dir.join(crate::storage::order::ORDER_FILE);
+    undo.record("reorder", None, &[order], |_| {
+        crate::storage::order::set_order(&dir, &names)
+    })
 }
 
 /// Paste a routine snapshot into `parent_dir` under a fresh id.
 #[tauri::command]
 #[specta::specta]
-pub fn paste_routine(parent_dir: String, routine: Routine) -> AppResult<CreatedRoutine> {
-    let (routine, path) = routine::store::paste(&PathBuf::from(parent_dir), &routine)?;
-    Ok(CreatedRoutine {
-        routine,
-        path: path.to_string_lossy().to_string(),
+pub fn paste_routine(
+    undo: tauri::State<'_, UndoState>,
+    parent_dir: String,
+    routine: Routine,
+) -> AppResult<CreatedRoutine> {
+    undo.record("paste routine", None, &[], |tx| {
+        let (routine, path) = routine::store::paste(&PathBuf::from(parent_dir), &routine)?;
+        tx.adopt(&path);
+        Ok(CreatedRoutine {
+            routine,
+            path: path_str(&path),
+        })
     })
 }
 
 /// Deep-copy a routine folder into `dest_dir` (fresh ids inside).
 #[tauri::command]
 #[specta::specta]
-pub fn paste_routine_folder(src: String, dest_dir: String) -> AppResult<String> {
-    let path = routine::store::paste_folder(&PathBuf::from(src), &PathBuf::from(dest_dir))?;
-    Ok(path.to_string_lossy().to_string())
+pub fn paste_routine_folder(
+    undo: tauri::State<'_, UndoState>,
+    src: String,
+    dest_dir: String,
+) -> AppResult<String> {
+    undo.record("paste folder", None, &[], |tx| {
+        let path = routine::store::paste_folder(&PathBuf::from(src), &PathBuf::from(dest_dir))?;
+        tx.adopt(&path);
+        Ok(path_str(&path))
+    })
 }
 
 /// Execute a routine (optionally up to and including `until_step`), streaming
@@ -877,22 +1348,47 @@ pub async fn run_routine_steps(
     report
 }
 
-/// Copy a routine alongside itself as "<name> copy".
+/// Copy each routine alongside itself as "<name> copy", as one undoable
+/// transaction. A source that vanished mid-batch is skipped.
 #[tauri::command]
 #[specta::specta]
-pub fn duplicate_routine(path: String) -> AppResult<CreatedRoutine> {
-    let (routine, dest) = routine::store::duplicate(&PathBuf::from(path))?;
-    Ok(CreatedRoutine {
-        routine,
-        path: dest.to_string_lossy().to_string(),
+pub fn duplicate_routines(
+    undo: tauri::State<'_, UndoState>,
+    paths: Vec<String>,
+) -> AppResult<Vec<CreatedRoutine>> {
+    let paths = into_paths(paths);
+    let label = batch_label("duplicate", &paths, routine_kind);
+    undo.record(&label, None, &orders_watch(&paths), |tx| {
+        let mut created = Vec::new();
+        for path in &paths {
+            let Ok((routine, dest)) = routine::store::duplicate(path) else {
+                continue;
+            };
+            tx.adopt(&dest);
+            created.push(CreatedRoutine {
+                routine,
+                path: path_str(&dest),
+            });
+        }
+        Ok(created)
     })
 }
 
-/// Delete a routine file or a whole routine folder tree.
+/// Delete routine files or whole routine folder trees as one undoable
+/// transaction. A path a sibling folder already removed is skipped.
 #[tauri::command]
 #[specta::specta]
-pub fn delete_routine(path: String) -> AppResult<()> {
-    routine::store::delete_node(&PathBuf::from(path))
+pub fn delete_routines(undo: tauri::State<'_, UndoState>, paths: Vec<String>) -> AppResult<()> {
+    let paths = into_paths(paths);
+    let label = batch_label("delete", &paths, routine_kind);
+    undo.record(&label, None, &nodes_watch(&paths), |_| {
+        for path in &paths {
+            if path.exists() {
+                routine::store::delete_node(path)?;
+            }
+        }
+        Ok(())
+    })
 }
 
 // ── File access ──────────────────────────────────────────────────────────────
@@ -923,11 +1419,13 @@ fn editor_installed(_app: &str, cli: &str) -> bool {
         .is_ok()
 }
 
-/// Reveal a workspace file (or folder) in Finder / the OS file manager.
+/// Reveal a file (or folder) in Finder / the OS file manager. `~` expands so
+/// hand-typed body-file paths reveal like picked ones.
 #[tauri::command]
 #[specta::specta]
 pub fn reveal_in_finder(path: String) -> AppResult<()> {
-    tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| AppError::Io(e.to_string()))
+    tauri_plugin_opener::reveal_item_in_dir(crate::util::expand_user(&path))
+        .map_err(|e| AppError::Io(e.to_string()))
 }
 
 /// Editor ids from `EDITORS` that are installed — menu items only show for
@@ -972,6 +1470,86 @@ fn open_with(_app: &str, cli: &str, path: &str) -> AppResult<()> {
         .spawn()
         .map(|_| ())
         .map_err(|e| AppError::Io(e.to_string()))
+}
+
+/// What the File body tab shows for a chosen path. `path` may start with `~`,
+/// expanded exactly as the send engine does (`util::expand_user`).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FileBodyInfo {
+    pub file_name: String,
+    pub exists: bool,
+    pub is_dir: bool,
+    /// Regular-file size; `None` for directories or missing paths.
+    pub size_bytes: Option<u64>,
+    pub modified_ms: Option<i64>,
+    /// Content-Type inferred from the extension; `None` when unknown.
+    pub content_type: Option<String>,
+}
+
+/// Stat a candidate body file. Missing files are a state, not an error — the
+/// tab shows them as such (paths outlive the files they point to).
+#[tauri::command]
+#[specta::specta]
+pub fn inspect_body_file(path: String) -> FileBodyInfo {
+    let expanded = crate::util::expand_user(&path);
+    let meta = std::fs::metadata(&expanded).ok();
+    FileBodyInfo {
+        file_name: expanded
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(&path)
+            .to_string(),
+        exists: meta.is_some(),
+        is_dir: meta.as_ref().is_some_and(|m| m.is_dir()),
+        size_bytes: meta.as_ref().filter(|m| m.is_file()).map(|m| m.len()),
+        modified_ms: meta
+            .as_ref()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64),
+        content_type: mime_guess::from_path(&expanded)
+            .first()
+            .map(|m| m.essence_str().to_string()),
+    }
+}
+
+/// Absolute paths of the files in the current drag session.
+///
+/// Tauri's native drag-drop handler stays disabled (it would swallow the HTML5
+/// DnD the sidebar and canvas are built on), and a WKWebView drop event exposes
+/// `File` objects with no paths. The macOS drag pasteboard still holds the
+/// dragged file URLs while a JS drop handler runs, so it reads them from here.
+/// Empty on other platforms and for non-file drags.
+#[tauri::command]
+#[specta::specta]
+pub fn dragged_file_paths() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardNameDrag, NSPasteboardTypeFileURL};
+        use objc2_foundation::NSURL;
+
+        let mut out = Vec::new();
+        // SAFETY: framework statics and plain AppKit reads — the same
+        // pasteboard wry's own drag handler consumes when it is enabled.
+        unsafe {
+            let pb = NSPasteboard::pasteboardWithName(NSPasteboardNameDrag);
+            if let Some(items) = pb.pasteboardItems() {
+                for item in items {
+                    let path = item
+                        .stringForType(NSPasteboardTypeFileURL)
+                        .and_then(|url| NSURL::URLWithString(&url))
+                        .and_then(|url| url.path());
+                    if let Some(path) = path {
+                        out.push(path.to_string());
+                    }
+                }
+            }
+        }
+        out
+    }
+    #[cfg(not(target_os = "macos"))]
+    Vec::new()
 }
 
 // ── Claude Code launcher ─────────────────────────────────────────────────────
@@ -1198,4 +1776,35 @@ pub fn delete_cookie(domain: String, path: String, name: String) {
 #[specta::specta]
 pub fn clear_cookies() {
     http::cookies::clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inspect_body_file_reports_each_path_state() {
+        let dir = std::env::temp_dir().join(format!("relay-inspect-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("payload.json");
+        std::fs::write(&file, b"{}").unwrap();
+
+        let info = inspect_body_file(file.to_string_lossy().into_owned());
+        assert!(info.exists && !info.is_dir);
+        assert_eq!(info.size_bytes, Some(2));
+        assert!(info.modified_ms.is_some());
+        assert_eq!(info.content_type.as_deref(), Some("application/json"));
+        assert_eq!(info.file_name, "payload.json");
+
+        let missing = inspect_body_file(dir.join("gone.pdf").to_string_lossy().into_owned());
+        assert!(!missing.exists);
+        // The type still infers from the name — it fills Content-Type on pick.
+        assert_eq!(missing.content_type.as_deref(), Some("application/pdf"));
+
+        let folder = inspect_body_file(dir.to_string_lossy().into_owned());
+        assert!(folder.exists && folder.is_dir);
+        assert_eq!(folder.size_bytes, None);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

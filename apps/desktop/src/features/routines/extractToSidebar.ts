@@ -150,7 +150,15 @@ export function resolveRequestForExtraction(
                   fields: request.body.value.fields.map((f) => ({ ...f, value: interp(f.value) })),
                 },
               }
-            : request.body;
+            : request.body.type === 'graphql'
+              ? {
+                  type: 'graphql',
+                  value: {
+                    query: interp(request.body.value.query),
+                    variables: interp(request.body.value.variables),
+                  },
+                }
+              : request.body;
 
   return {
     request: {

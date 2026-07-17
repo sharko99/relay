@@ -25,7 +25,7 @@ export const COMBINATORS: { id: Combinator; hint: string }[] = [
 
 export const EMPTY_CONDITION: Condition = { combinator: 'and', rules: [] };
 
-export function condOf(step: Extract<Step, { kind: 'condition' }>): Condition {
+export function condOf(step: Extract<Step, { kind: 'condition' | 'assert' }>): Condition {
   return step.condition ?? EMPTY_CONDITION;
 }
 

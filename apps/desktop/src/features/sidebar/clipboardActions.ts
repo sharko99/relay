@@ -1,8 +1,8 @@
-import type { RoutineNode, TreeNode } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useClipboard } from '@/stores/clipboard';
 import { useRoutines } from '@/stores/routines';
 import { focusRoutinePath, focusTreePath } from '@/stores/selection';
+import { dirOf, findNode } from '@/stores/tree';
 import { useWorkspace } from '@/stores/workspace';
 
 // Sidebar copy/paste (⌘C/⌘V outside the routine canvas). Requests and routines
@@ -10,30 +10,6 @@ import { useWorkspace } from '@/stores/workspace';
 // folders by path, deep-copied at paste time. A copied item pastes back into its
 // own tree — cross-kind pastes are no-ops. Steps from the canvas are handled by
 // the canvas itself.
-
-function findNode(tree: TreeNode[], path: string): TreeNode | null {
-  for (const node of tree) {
-    if (node.path === path) return node;
-    if (node.kind === 'folder') {
-      const hit = findNode(node.children, path);
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
-
-function findRoutineNode(tree: RoutineNode[], path: string): RoutineNode | null {
-  for (const node of tree) {
-    if (node.path === path) return node;
-    if (node.kind === 'folder') {
-      const hit = findRoutineNode(node.children, path);
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
-
-const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/'));
 
 /** Copy the sidebar-selected request or folder into Relay's clipboard. */
 export async function copySelectedNode() {
@@ -107,7 +83,7 @@ export async function copySelectedRoutine() {
   const rs = useRoutines.getState();
   const path = rs.anchorPath ?? rs.selectedPaths.at(-1);
   if (!path) return;
-  const node = findRoutineNode(rs.tree, path);
+  const node = findNode(rs.tree, path);
   if (!node) return;
 
   if (node.kind === 'folder') {
@@ -130,7 +106,7 @@ export async function pasteIntoRoutines() {
   if (!root || (item?.kind !== 'routine' && item?.kind !== 'routine-folder')) return;
 
   const anchor = rs.anchorPath ?? rs.selectedPaths.at(-1);
-  const selected = anchor ? findRoutineNode(rs.tree, anchor) : null;
+  const selected = anchor ? findNode(rs.tree, anchor) : null;
   const destDir =
     selected?.kind === 'folder'
       ? selected.path

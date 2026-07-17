@@ -20,6 +20,8 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 
 serde = { version = "1", features = ["derive"] }
+# Content-Type inference for picked/dropped body files (extension → mime).
+mime_guess = "2"
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml = "0.9"
 thiserror = "2"
@@ -33,7 +35,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 rusqlite = { version = "0.32", features = ["bundled"] }
 notify = "6"
 
-tokio = { version = "1", features = ["time", "process", "io-util", "sync", "macros", "rt"] }
+tokio = { version = "1", features = ["time", "process", "io-util", "sync", "macros", "rt", "net"] }
 # Session cookie jar: an inspectable store reqwest can't provide itself
 # (reqwest's own Jar exposes no iteration for the cookie manager UI).
 cookie_store = "0.21"
@@ -55,6 +57,13 @@ reqwest = { version = "0.12", default-features = false, features = [
 specta = { version = "=2.0.0-rc.22", features = ["derive"] }
 specta-typescript = "=0.0.9"
 tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
+
+# HTML5 drops in WKWebView can't expose file paths; the drag pasteboard still
+# holds them when the drop handler runs (`ipc::dragged_file_paths`). Already in
+# the tree via wry, so this adds no new build weight.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSURL"] }
 
 [features]
 # By default Tauri runs in production mode unless `tauri dev` is used.

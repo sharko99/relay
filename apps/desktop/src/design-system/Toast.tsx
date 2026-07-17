@@ -1,4 +1,5 @@
-import { XIcon } from '@/design-system/icons';
+import { openContextMenu } from '@/design-system/ContextMenu';
+import { CaretDownIcon, XIcon } from '@/design-system/icons';
 import { useToast } from '@/stores/toast';
 
 /** The single quiet toast, bottom-right. Mounted once in App. */
@@ -14,16 +15,39 @@ export function ToastHost() {
     >
       <span>{toast.message}</span>
       {toast.actionLabel && toast.action && (
-        <button
-          type="button"
-          onClick={() => {
-            toast.action?.();
-            dismiss();
-          }}
-          className="shrink-0 rounded-control bg-accent-soft px-2 py-1 text-[12px] font-medium text-accent transition hover:bg-accent hover:text-accent-fg"
-        >
-          {toast.actionLabel}
-        </button>
+        <div className="flex shrink-0 overflow-hidden rounded-control bg-accent-soft">
+          <button
+            type="button"
+            onClick={() => {
+              toast.action?.();
+              dismiss();
+            }}
+            className="px-2 py-1 text-[12px] font-medium text-accent transition hover:bg-accent hover:text-accent-fg"
+          >
+            {toast.actionLabel}
+          </button>
+          {toast.menu && toast.menu.length > 0 && (
+            <button
+              type="button"
+              title="More"
+              onClick={(e) =>
+                openContextMenu(
+                  e,
+                  (toast.menu ?? []).map((m) => ({
+                    label: m.label,
+                    run: () => {
+                      m.run();
+                      dismiss();
+                    },
+                  })),
+                )
+              }
+              className="flex items-center border-l border-border/60 px-1 text-accent transition hover:bg-accent hover:text-accent-fg"
+            >
+              <CaretDownIcon size={12} aria-hidden />
+            </button>
+          )}
+        </div>
       )}
       <button
         type="button"

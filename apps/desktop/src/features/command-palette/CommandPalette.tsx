@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { methodColor } from '@/design-system/MethodBadge';
 import { autoNameRequest } from '@/features/requests/autoName';
-import { toFetch, toPython } from '@/features/requests/codegen';
+import { toFetch } from '@/features/requests/codegen';
 import { exportPostmanFlow, exportVaultEnvFlow } from '@/features/requests/exporters';
 import {
   importBrunoFlow,
@@ -12,10 +12,12 @@ import {
 import { pickWorkspace, switchWorkspace } from '@/features/shell/session';
 import type { HttpRequest, RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
+import { useExportCode } from '@/stores/exportCode';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
 import { useSends } from '@/stores/sends';
 import { useUI } from '@/stores/ui';
+import { useUndo } from '@/stores/undo';
 import { useVaults } from '@/stores/vaults';
 import { useWebhook } from '@/stores/webhook';
 import { useWorkspace } from '@/stores/workspace';
@@ -104,6 +106,8 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
   const openRequestId = useWorkspace((s) => s.openRequest?.id);
   const openSending = useSends((s) => (openRequestId ? !!s.byId[openRequestId]?.sending : false));
   const routineOpen = useRoutines((s) => s.openRoutine != null);
+  const undoLabel = useUndo((s) => s.undoLabel);
+  const redoLabel = useUndo((s) => s.redoLabel);
 
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -132,6 +136,28 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         run: () => void useRoutines.getState().create(),
       },
       { id: 'send', label: 'Send request', hint: '⌘↵', group: 'Action', run: onSend },
+      ...(undoLabel
+        ? [
+            {
+              id: 'undo',
+              label: `Undo ${undoLabel}`,
+              hint: '⌘Z',
+              group: 'Action',
+              run: () => void useUndo.getState().undo(),
+            } satisfies Item,
+          ]
+        : []),
+      ...(redoLabel
+        ? [
+            {
+              id: 'redo',
+              label: `Redo ${redoLabel}`,
+              hint: '⇧⌘Z',
+              group: 'Action',
+              run: () => void useUndo.getState().redo(),
+            } satisfies Item,
+          ]
+        : []),
       ...(openSending && openRequestId
         ? [
             {
@@ -161,12 +187,26 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         group: 'Action',
         run: () => void copySnippet(toFetch),
       },
-      {
-        id: 'python',
-        label: 'Copy as Python',
-        group: 'Action',
-        run: () => void copySnippet(toPython),
-      },
+      // Export as code acts on the open routine first, else the open request.
+      ...(routineOpen || openRequestId
+        ? [
+            {
+              id: 'export-code',
+              label: 'Export as code…',
+              group: 'Action',
+              run: () => {
+                const routines = useRoutines.getState();
+                const target =
+                  routines.openRoutine && routines.openPath
+                    ? { kind: 'routine' as const, path: routines.openPath }
+                    : ws.openPath
+                      ? { kind: 'request' as const, path: ws.openPath }
+                      : null;
+                if (target) useExportCode.getState().openDialog(target);
+              },
+            } satisfies Item,
+          ]
+        : []),
       { id: 'vaults', label: 'Manage vaults', group: 'Action', run: () => vs.openEditor() },
       { id: 'mcp', label: 'Manage MCP servers', group: 'Action', run: () => mcp.openManager() },
       { id: 'cookies', label: 'Cookies', group: 'Action', run: () => ui.openCookies() },
@@ -298,6 +338,8 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
     openRequestId,
     routineOpen,
     openSending,
+    undoLabel,
+    redoLabel,
   ]);
 
   const filtered = useMemo(() => {

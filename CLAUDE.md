@@ -58,20 +58,33 @@ system) degrades the whole app, not just itself.
    walker shared by search and replace; new request fields enroll there
    too, or find & replace silently misses them).
 
-7. **Undo (planned, not yet built)** — when it lands: every mutation of
-   workspace/routine documents must run through its transaction API, and undo
-   verifies disk state (files can be edited externally — "Open in VS Code"
-   exists). Deletes are already recoverable: request/routine deletes route
-   through the OS trash (`storage/trash.rs`, hermetic under `cfg(test)`), and
-   ⌘⌫ confirms first (`stores/confirm.ts` / `ConfirmHost`) while right-click
-   Delete is deliberate enough to skip it. Vaults stay permanent (their
-   keychain secrets are purged) but always confirm. Never add a delete path
-   that bypasses trash-or-confirm.
+7. **Undo** — `src-tauri/src/undo.rs` + `stores/undo.ts`
+   (docs/design/undo.md). A Rust journal of byte-exact before/after file
+   snapshots per command; undo verifies the disk still matches before
+   restoring (files can be edited externally — "Open in VS Code" exists) and
+   anything a restore removes goes through the trash. **Every new mutating
+   command must wrap its work in `UndoState::record(label, coalesce, watch,
+   op)`** — watch the paths it touches (plus parent `.order.yaml`s via
+   `nodes_watch`), `tx.adopt()` destinations discovered mid-op, and coalesce
+   debounced document saves by stable id. One user gesture = one transaction
+   (multi-select actions are batch commands, not frontend loops). Vault and
+   keychain mutations stay outside the journal, by design. ⌘Z/⇧⌘Z live in the
+   keymap (outside editables only — text fields keep native undo via the
+   predefined menu items) and the palette shows "Undo <label>". After
+   undo/redo the stores reload and `reconcile()` re-points open documents by
+   id. Deletes stay recoverable independently of the journal: request/routine
+   deletes route through the OS trash (`storage/trash.rs`, hermetic under
+   `cfg(test)`), and ⌘⌫ confirms first (`stores/confirm.ts` / `ConfirmHost`)
+   while right-click Delete is deliberate enough to skip it. Vaults stay
+   permanent (their keychain secrets are purged) but always confirm. Never
+   add a delete path that bypasses trash-or-confirm.
 
 8. **Secrets invariant (hard rule)** — vault secrets never reach the
    frontend. They resolve Rust-side at send time, are redacted (`•••••`)
    from reports, show as "secret" in peeks, and must never enter suggestion
-   pools, clipboards, logs, or future undo snapshots. **One sanctioned
+   pools, clipboards, logs, or undo journal snapshots (the journal only ever
+   holds bytes already on disk; vault mutations aren't journaled at all).
+   **One sanctioned
    exception:** the peek card's explicit "Reveal" button (`reveal_secret`
    command → `revealActiveSecret`) fetches a single secret's resolved value
    on a deliberate user gesture, held transiently in that card only. This is

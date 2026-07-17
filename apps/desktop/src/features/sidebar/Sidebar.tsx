@@ -12,10 +12,12 @@ import { MethodBadge } from '@/design-system/MethodBadge';
 import { SplitPane } from '@/design-system/SplitPane';
 import { useAutoName } from '@/features/requests/autoName';
 import { ClaudeLauncher } from '@/features/shell/ClaudeLauncher';
+import { editorLabel, installedEditors } from '@/features/shell/editors';
 import { forgetWorkspace, pickWorkspace, switchWorkspace } from '@/features/shell/session';
 import type { RoutineNode, TreeNode, WorkspaceInfo } from '@/ipc';
 import { commands } from '@/ipc';
 import { useDragState } from '@/stores/drag';
+import { useExportCode } from '@/stores/exportCode';
 import { useRoutines } from '@/stores/routines';
 import {
   focusRoutinePath,
@@ -36,23 +38,14 @@ import {
 } from './clipboardActions';
 import { InlineNameInput } from './InlineNameInput';
 
-const EDITOR_LABEL: Record<string, string> = { vscode: 'VS Code', cursor: 'Cursor' };
-
-// Installed external editors, probed once at startup — context menus are
-// built imperatively on right-click, so a module cache is enough.
-let installedEditors: string[] = [];
-void commands.availableEditors().then((list) => {
-  installedEditors = list;
-});
-
 /** File-level actions — the workspace is plain YAML on disk, hand items back
  *  to the OS. Editors only make sense for files, not folders. */
 function fileEntries(path: string, withEditors: boolean): MenuEntry[] {
   return [
     { label: 'Reveal in Finder', run: () => void commands.revealInFinder(path) },
     ...(withEditors
-      ? installedEditors.map((id) => ({
-          label: `Open in ${EDITOR_LABEL[id] ?? id}`,
+      ? installedEditors().map((id) => ({
+          label: `Open in ${editorLabel(id)}`,
           run: () => void commands.openInEditor(id, path),
         }))
       : []),
@@ -492,6 +485,10 @@ function RoutineTreeRow({ node, depth }: { node: RoutineNode; depth: number }) {
             { label: 'Open', run: () => void open(node.path) },
             { label: 'Settings…', run: () => void openSettings(node.path) },
             { label: 'Duplicate', hint: '⌘D', run: () => void rs.duplicate(node.path) },
+            {
+              label: 'Export as code…',
+              run: () => useExportCode.getState().openDialog({ kind: 'routine', path: node.path }),
+            },
             'separator',
             ...shared,
           ],
@@ -775,6 +772,10 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
           ]
         : [
             { label: 'Duplicate', hint: '⌘D', run: () => void ws.duplicate(node.path) },
+            {
+              label: 'Export as code…',
+              run: () => useExportCode.getState().openDialog({ kind: 'request', path: node.path }),
+            },
             'separator',
             ...shared,
           ],

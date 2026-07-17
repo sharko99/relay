@@ -164,6 +164,33 @@ describe('replaceInRoutine', () => {
     }
   });
 
+  it('walks GraphQL query and variables as separate fields', () => {
+    const steps: Step[] = [
+      requestStep('s1', {
+        body: { type: 'graphql', value: { query: 'query { club(id: 1) }', variables: '{"id":1}' } },
+      }),
+    ];
+    const sel: ReplaceSelection = new Map([
+      ['s1.body.query', null],
+      ['s1.body.variables', null],
+    ]);
+    const { steps: next, replaced } = replaceInRoutine(
+      steps,
+      undefined,
+      sel,
+      { query: '1', caseSensitive: true },
+      '2',
+    );
+    expect(replaced).toBe(2);
+    const s = next[0];
+    if (s.kind === 'request' && s.request.body.type === 'graphql') {
+      expect(s.request.body.value.query).toBe('query { club(id: 2) }');
+      expect(s.request.body.value.variables).toBe('{"id":2}');
+    } else {
+      throw new Error('unexpected step shape');
+    }
+  });
+
   it('is a no-op (changed=false) when nothing is selected', () => {
     const { changed, replaced } = replaceInRoutine(twoSteps, undefined, new Map(), CLUB, 'x');
     expect(changed).toBe(false);

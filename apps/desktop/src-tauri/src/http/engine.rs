@@ -161,6 +161,9 @@ fn apply_body(
         RequestBody::Json { text } => builder
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(text.clone()),
+        RequestBody::Graphql { query, variables } => builder
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(RequestBody::graphql_payload(query, variables)),
         RequestBody::Form { fields } => {
             let pairs: Vec<(&str, &str)> = fields
                 .iter()
@@ -173,8 +176,9 @@ fn apply_body(
             let mut form = reqwest::multipart::Form::new();
             for field in fields.iter().filter(|f| f.enabled) {
                 if let Some(path) = &field.file_path {
-                    let bytes = std::fs::read(path)?;
-                    let file_name = std::path::Path::new(path)
+                    let path = crate::util::expand_user(path);
+                    let bytes = std::fs::read(&path)?;
+                    let file_name = path
                         .file_name()
                         .and_then(|n| n.to_str())
                         .unwrap_or("file")
@@ -193,7 +197,7 @@ fn apply_body(
             builder.multipart(form)
         }
         RequestBody::File { path, content_type } => {
-            let bytes = std::fs::read(path)?;
+            let bytes = std::fs::read(crate::util::expand_user(path))?;
             let mut b = builder.body(bytes);
             if let Some(ct) = content_type {
                 b = b.header(reqwest::header::CONTENT_TYPE, ct);

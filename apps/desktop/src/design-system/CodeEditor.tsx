@@ -25,6 +25,14 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
+import {
+  completion as gqlCompletion,
+  stateExtensions as gqlStateExtensions,
+  updateSchema as gqlUpdateSchema,
+  graphqlLanguage,
+  graphqlLanguageSupport,
+} from 'cm6-graphql';
+import type { GraphQLSchema } from 'graphql';
 import { useEffect, useRef, useState } from 'react';
 import { revealActiveSecret } from '@/stores/vaults';
 import { RefPeekPopover, type RefPeekResult } from './RefPeek';
@@ -169,16 +177,20 @@ export function CodeEditor({
   readOnly = false,
   completions,
   peek,
+  graphqlSchema,
 }: {
   value: string;
   onChange?: (value: string) => void;
-  language?: 'json' | 'text';
+  language?: 'json' | 'text' | 'graphql';
   placeholder?: string;
   readOnly?: boolean;
   /** Names offered when typing `{{` (vault keys, step paths…). */
   completions?: () => VarCompletion[];
   /** Resolver behind ⌘-click on a `{{reference}}` (the peek tooltip). */
   peek?: (path: string) => RefPeekResult;
+  /** GraphQL schema for field/argument completion (language === 'graphql').
+   *  Arrives async after introspection; pushed into the live editor. */
+  graphqlSchema?: GraphQLSchema | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -186,6 +198,8 @@ export function CodeEditor({
   onChangeRef.current = onChange;
   const completionsRef = useRef(completions);
   completionsRef.current = completions;
+  const schemaRef = useRef(graphqlSchema);
+  schemaRef.current = graphqlSchema;
   const [peeking, setPeeking] = useState<{
     path: string;
     anchor: { left: number; right: number; top: number; bottom: number };
@@ -243,13 +257,30 @@ export function CodeEditor({
       );
     }
     if (language === 'json') extensions.push(json());
+    else if (language === 'graphql') {
+      // Language + schema state (seeded now, updated async via updateSchema)
+      // + cm6-graphql's schema-driven completion (registered as language data).
+      extensions.push(
+        graphqlLanguageSupport(),
+        gqlStateExtensions(schemaRef.current ?? undefined),
+        gqlCompletion,
+      );
+    }
     if (placeholder) extensions.push(cmPlaceholder(placeholder));
     if (completions) {
+      const varSource = varCompletion(() => completionsRef.current?.() ?? []);
+      if (language === 'graphql') {
+        // Both sources register as language data so a default autocompletion
+        // merges cm6-graphql's field completion with `{{ref}}` completion —
+        // an `override` would suppress one of them.
+        extensions.push(
+          graphqlLanguage.data.of({ autocomplete: varSource }),
+          autocompletion({ icons: false }),
+        );
+      } else {
+        extensions.push(autocompletion({ override: [varSource], icons: false }));
+      }
       extensions.push(
-        autocompletion({
-          override: [varCompletion(() => completionsRef.current?.() ?? [])],
-          icons: false,
-        }),
         varHighlighter(() => completionsRef.current?.() ?? []),
         // Render the tooltip at the body, fixed — editors live inside
         // overflow/height-capped containers that would clip it.
@@ -278,6 +309,12 @@ export function CodeEditor({
       });
     }
   }, [value]);
+
+  // Push a freshly-introspected GraphQL schema into the live editor.
+  useEffect(() => {
+    if (language !== 'graphql' || !view.current) return;
+    gqlUpdateSchema(view.current, graphqlSchema ?? undefined);
+  }, [graphqlSchema, language]);
 
   return (
     <>

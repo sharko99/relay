@@ -189,9 +189,15 @@ export const useWebhook = create<WebhookState>((set, get) => ({
     const { useWorkspace } = await import('./workspace');
     const ws = useWorkspace.getState();
     if (!ws.root) return;
-    const created = unwrap(await commands.createRequest(`${ws.root}/requests`, 'Webhook capture'));
-    const node = { ...created.node, request: captureToRequest(capture) };
-    unwrap(await commands.saveRequest(created.path, node));
+    // Paste writes the complete node in one command (and one undo step);
+    // the id is re-minted Rust-side, the name settles against siblings.
+    const node = {
+      schemaVersion: 1,
+      id: '',
+      name: 'Webhook capture',
+      request: captureToRequest(capture),
+    };
+    const created = unwrap(await commands.pasteRequest(`${ws.root}/requests`, node));
     await ws.reload();
     // Opening the saved request hands the main view over (and closes us).
     await ws.selectRequest(created.path);

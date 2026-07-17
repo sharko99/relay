@@ -132,6 +132,14 @@ function walkRequest(
   let body = req.body;
   if (body.type === 'json') {
     body = { type: 'json', value: { text: f('body', 'Body', body.value.text) } };
+  } else if (body.type === 'graphql') {
+    body = {
+      type: 'graphql',
+      value: {
+        query: f('body.query', 'GraphQL query', body.value.query),
+        variables: f('body.variables', 'GraphQL variables', body.value.variables),
+      },
+    };
   } else if (body.type === 'text') {
     body = { type: 'text', value: { ...body.value, text: f('body', 'Body', body.value.text) } };
   } else if (body.type === 'form') {
@@ -209,6 +217,23 @@ function walkStep(w: Walk, step: Step): Step {
         thenBranch: step.thenBranch.map((s) => walkStep(w, s)),
         elseBranch: step.elseBranch.map((s) => walkStep(w, s)),
       };
+    }
+    case 'assert': {
+      const name = w.text(`${step.id}.name`, step.id, null, 'Name', step.name);
+      const condition = step.condition
+        ? {
+            ...step.condition,
+            rules: step.condition.rules.map((r, i) => ({
+              ...r,
+              left: w.text(`${step.id}.r${i}.left`, step.id, null, 'Rule left', r.left),
+              right:
+                r.right != null
+                  ? w.text(`${step.id}.r${i}.right`, step.id, null, 'Rule right', r.right)
+                  : r.right,
+            })),
+          }
+        : step.condition;
+      return { ...step, name, condition };
     }
     case 'subroutine': {
       // The name mirrors the source routine (its text lives in that file); the

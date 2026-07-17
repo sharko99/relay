@@ -59,6 +59,27 @@ pub enum RequestBody {
         #[serde(rename = "contentType")]
         content_type: Option<String>,
     },
+    /// A GraphQL operation. Sent as a JSON POST `{"query":…,"variables":…}`
+    /// with `Content-Type: application/json`. `variables` is a raw JSON string
+    /// (like `Json.text`); both fields carry `{{references}}`.
+    Graphql {
+        query: String,
+        variables: String,
+    },
+}
+
+impl RequestBody {
+    /// The wire body for a GraphQL request: `{"query":…,"variables":…}`, always
+    /// valid JSON. Blank or unparseable `variables` become `null` — never
+    /// double-encoded, since `variables` is already JSON text.
+    pub fn graphql_payload(query: &str, variables: &str) -> String {
+        let vars: serde_json::Value = if variables.trim().is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_str(variables).unwrap_or(serde_json::Value::Null)
+        };
+        serde_json::json!({ "query": query, "variables": vars }).to_string()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

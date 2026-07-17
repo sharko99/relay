@@ -5,6 +5,7 @@ import { SplitPane } from '@/design-system/SplitPane';
 import { ToastHost } from '@/design-system/Toast';
 import { CommandPalette } from '@/features/command-palette/CommandPalette';
 import { VaultEditor } from '@/features/environments/VaultEditor';
+import { ExportCodeDialog } from '@/features/export-code/ExportCodeDialog';
 import { McpManager } from '@/features/mcp/McpManager';
 import { maybeAutoNameOpen } from '@/features/requests/autoName';
 import { CookieManager } from '@/features/requests/CookieManager';
@@ -30,15 +31,18 @@ import {
 import { Sidebar } from '@/features/sidebar/Sidebar';
 import { WebhookPanel } from '@/features/webhook/WebhookPanel';
 import { commands, events, unwrap } from '@/ipc';
+import { useIpcEvent } from '@/ipc/useIpcEvent';
 import { useClaude } from '@/stores/claude';
 import { inEditable, useClipboard } from '@/stores/clipboard';
 import { confirmDialog } from '@/stores/confirm';
+import { useExportCode } from '@/stores/exportCode';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
 import { useRun } from '@/stores/run';
 import { useSends } from '@/stores/sends';
 import { useToast } from '@/stores/toast';
 import { useUI } from '@/stores/ui';
+import { useUndo } from '@/stores/undo';
 import { useVaults } from '@/stores/vaults';
 import { useWebhook } from '@/stores/webhook';
 import { useWorkspace } from '@/stores/workspace';
@@ -89,6 +93,16 @@ function handleMenuAction(action: string) {
     case 'export-vault-env':
       void exportVaultEnvFlow();
       break;
+    case 'export-code': {
+      if (rt.openRoutine && rt.openPath) {
+        useExportCode.getState().openDialog({ kind: 'routine', path: rt.openPath });
+      } else if (ws.openPath) {
+        useExportCode.getState().openDialog({ kind: 'request', path: ws.openPath });
+      } else {
+        useToast.getState().show({ message: 'Open a request or routine to export' });
+      }
+      break;
+    }
     case 'reload-editor': {
       if (rt.openRoutine) void rt.refreshOpen();
       else if (ws.openPath) void ws.refreshOpen();
@@ -156,11 +170,27 @@ export function App() {
     return () => document.removeEventListener('contextmenu', onContextMenu);
   }, []);
 
+  // A file dropped outside a drop zone would otherwise navigate the webview to
+  // the file, blowing the app away. Zones (File body tab) handle drops before
+  // these window-level listeners see them.
+  useEffect(() => {
+    const guard = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+    };
+    window.addEventListener('dragover', guard);
+    window.addEventListener('drop', guard);
+    return () => {
+      window.removeEventListener('dragover', guard);
+      window.removeEventListener('drop', guard);
+    };
+  }, []);
+
   // Open the last-opened (or default) workspace and hydrate every domain that
   // hangs off its root; then probe the app-level, workspace-independent bits.
   useEffect(() => {
     void (async () => {
       await openWorkspace('default');
+      await useUndo.getState().sync();
       await useUI.getState().checkAi();
       await useClaude.getState().check();
     })();
@@ -232,39 +262,15 @@ export function App() {
   }, []);
 
   // Native menu clicks route to the same actions as the keymap (see menu.rs).
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let disposed = false;
-    void events.menuAction
-      .listen((e) => handleMenuAction(e.payload.action))
-      .then((u) => {
-        if (disposed) u();
-        else unlisten = u;
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
+  useIpcEvent(events.menuAction, (p) => handleMenuAction(p.action));
+
+  // Undo journal changes (Rust-side) keep the keymap/palette labels current.
+  useIpcEvent(events.undoStatus, (p) => useUndo.getState().setStatus(p.undo, p.redo));
 
   // Webhook listener streams: captures into the inbox, connection state onto
   // the status dot. Listening outlives the panel — only Stop disarms.
-  useEffect(() => {
-    const unlisteners: (() => void)[] = [];
-    let disposed = false;
-    const keep = (u: () => void) => {
-      if (disposed) u();
-      else unlisteners.push(u);
-    };
-    void events.webhookCapture.listen((e) => useWebhook.getState().onCapture(e.payload)).then(keep);
-    void events.webhookStatus
-      .listen((e) => useWebhook.getState().onStatus(e.payload.state, e.payload.message))
-      .then(keep);
-    return () => {
-      disposed = true;
-      for (const u of unlisteners) u();
-    };
-  }, []);
+  useIpcEvent(events.webhookCapture, (p) => useWebhook.getState().onCapture(p));
+  useIpcEvent(events.webhookStatus, (p) => useWebhook.getState().onStatus(p.state, p.message));
 
   // Debounced autosave — every edit lands on disk ~400ms after typing stops.
   useEffect(() => {
@@ -340,6 +346,16 @@ export function App() {
           e.preventDefault();
           void store.createRequest();
           break;
+        case 'z':
+        case 'Z': {
+          // App-level undo/redo (docs/design/undo.md). Inside editable fields
+          // native text undo applies — the journal only sees saved documents.
+          if (inEditable(e.target)) break;
+          e.preventDefault();
+          const history = useUndo.getState();
+          void (e.shiftKey ? history.redo() : history.undo());
+          break;
+        }
         case 'r': {
           // ⌘R reloads the open editor from disk — never the webview.
           e.preventDefault();
@@ -475,6 +491,7 @@ export function App() {
       {editorOpen && <VaultEditor />}
       {mcpManagerOpen && <McpManager />}
       {cookiesOpen && <CookieManager />}
+      <ExportCodeDialog />
       <RunPromptOverlay />
       <CommandPalette onSend={send} />
       <ContextMenuHost />

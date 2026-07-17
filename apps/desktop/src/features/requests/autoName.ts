@@ -54,9 +54,11 @@ function requestContext(request: HttpRequest): string {
   const body =
     request.body.type === 'json' || request.body.type === 'text'
       ? `\nbody: ${request.body.value.text.slice(0, 300)}`
-      : request.body.type === 'form'
-        ? `\nform fields: ${request.body.value.fields.map((f) => f.name).join(', ')}`
-        : '';
+      : request.body.type === 'graphql'
+        ? `\ngraphql: ${request.body.value.query.slice(0, 300)}`
+        : request.body.type === 'form'
+          ? `\nform fields: ${request.body.value.fields.map((f) => f.name).join(', ')}`
+          : '';
   return `${request.method} ${request.url}${body}`;
 }
 

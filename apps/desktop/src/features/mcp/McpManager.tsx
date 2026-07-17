@@ -5,6 +5,7 @@ import { OverlayModal } from '@/design-system/OverlayModal';
 import { KeyValueEditor } from '@/features/requests/KeyValueEditor';
 import type { McpServerConfig, McpTool, McpToolResult } from '@/ipc';
 import { useMcp } from '@/stores/mcp';
+import { useToast } from '@/stores/toast';
 
 /** Build a minimal argument skeleton from a tool's JSON Schema. */
 function schemaSkeleton(schemaJson: string): string {
@@ -43,36 +44,97 @@ export function McpManager() {
     <OverlayModal
       onClose={closeManager}
       backdrop="dim"
-      panelClassName="flex h-full max-h-[680px] w-full max-w-4xl overflow-hidden rounded-card border border-border bg-surface shadow-pop"
+      panelClassName="flex h-full max-h-[680px] w-full max-w-4xl flex-col overflow-hidden rounded-card border border-border bg-surface shadow-pop"
     >
-      <ServerList
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        onAdd={async () => {
-          const id = await addServer();
-          if (id) setSelectedId(id);
-        }}
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <span className="text-sm font-semibold">{selected ? selected.name : 'MCP Servers'}</span>
-          <button
-            type="button"
-            onClick={closeManager}
-            className="flex size-7 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-fg"
-          >
-            ✕
-          </button>
-        </div>
-        {selected ? (
-          <ServerPanel key={selected.id} server={selected} />
-        ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-subtle">
-            Add a server to get started.
+      <ServeSection onClose={closeManager} />
+      <div className="flex min-h-0 flex-1">
+        <ServerList
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onAdd={async () => {
+            const id = await addServer();
+            if (id) setSelectedId(id);
+          }}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center border-b border-border px-4 py-3">
+            <span className="text-sm font-semibold">
+              {selected ? selected.name : 'MCP Servers'}
+            </span>
           </div>
-        )}
+          {selected ? (
+            <ServerPanel key={selected.id} server={selected} />
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-sm text-subtle">
+              Add a server to get started.
+            </div>
+          )}
+        </div>
       </div>
     </OverlayModal>
+  );
+}
+
+/** Relay's own MCP server: agents (Claude Code, Claude Desktop) connect here. */
+function ServeSection({ onClose }: { onClose: () => void }) {
+  const serve = useMcp((s) => s.serve);
+  const running = useMcp((s) => s.serveRunning);
+  const setEnabled = useMcp((s) => s.setServeEnabled);
+
+  const url = `http://127.0.0.1:${serve.port}/mcp`;
+
+  return (
+    <div className="flex items-center gap-3 border-b border-border bg-surface-2/40 px-4 py-3">
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full',
+          running ? 'bg-status-success' : 'bg-border-strong',
+        )}
+      />
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="shrink-0 text-sm font-semibold">Serve this workspace</span>
+        {running ? (
+          <span className="truncate font-mono text-[11px] text-muted">{url}</span>
+        ) : (
+          <span className="truncate text-[11px] text-subtle">
+            Agents like Claude connect to Relay over MCP
+          </span>
+        )}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {running && (
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard.writeText(`claude mcp add --transport http relay ${url}`);
+              useToast.getState().show({ message: 'Claude Code setup command copied' });
+            }}
+            className="rounded-control bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-3"
+          >
+            Copy setup command
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => void setEnabled(!serve.enabled)}
+          className={cn(
+            'rounded-control px-3 py-1.5 text-xs font-semibold',
+            serve.enabled
+              ? 'bg-surface-2 text-fg hover:bg-surface-3'
+              : 'bg-accent text-accent-fg hover:opacity-90',
+          )}
+        >
+          {serve.enabled ? 'Turn off' : 'Turn on'}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex size-7 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
   );
 }
 
