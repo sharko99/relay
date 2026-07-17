@@ -23,6 +23,7 @@ pub struct MenuAction {
 
 /// Ids of the app-action items (everything else on the bar is predefined).
 const CUSTOM: &[&str] = &[
+    "network-settings",
     "new-request",
     "new-folder",
     "new-routine",
@@ -47,6 +48,9 @@ const CUSTOM: &[&str] = &[
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let app_menu = SubmenuBuilder::new(app, "Relay")
         .about(None)
+        .separator()
+        // OS convention (⌘, lives in the keymap, so no accelerator here — system #12).
+        .text("network-settings", "Settings…")
         .separator()
         .hide()
         .hide_others()

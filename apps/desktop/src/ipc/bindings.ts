@@ -929,6 +929,57 @@ async deleteCookie(domain: string, path: string, name: string) : Promise<void> {
 },
 async clearCookies() : Promise<void> {
     await TAURI_INVOKE("clear_cookies");
+},
+/**
+ * This workspace's network settings, secrets redacted to presence booleans.
+ */
+async networkSettings(root: string) : Promise<NetworkSettingsView> {
+    return await TAURI_INVOKE("network_settings", { root });
+},
+/**
+ * Set or clear the proxy. `None` removes it (and drops any stored password);
+ * otherwise the password `SecretUpdate` decides the keychain side-effect.
+ */
+async saveNetworkProxy(root: string, proxy: ProxyInput | null, password: SecretUpdate) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_network_proxy", { root, proxy, password }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Add (new id) or update (matching id) a client certificate. Returns the id.
+ */
+async saveClientCert(root: string, id: string | null, host: string, path: string) : Promise<Result<string, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_client_cert", { root, id, host, path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Remove a client certificate by id.
+ */
+async deleteClientCert(root: string, id: string) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_client_cert", { root, id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Replace the list of extra trusted CA certificate paths.
+ */
+async saveExtraCaCerts(root: string, paths: string[]) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_extra_ca_certs", { root, paths }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1010,6 +1061,25 @@ export type CellKind =
  * Take this variant's value from another variant.
  */
 { type: "inherit"; from: string }
+export type CertFormat = 
+/**
+ * A single PEM file holding the certificate chain and an *unencrypted*
+ * private key (rustls has no passphrase path). The one format v1 accepts.
+ */
+"pem"
+export type ClientCert = { 
+/**
+ * Stable id, assigned on first save.
+ */
+id: string; 
+/**
+ * Host this identity is presented to (exact, or a leading-dot/`*.` suffix).
+ */
+host: string; 
+/**
+ * Absolute path to the certificate file on this machine.
+ */
+path: string; format?: CertFormat }
 export type CodeBundleReport = { 
 /**
  * The created bundle folder (collisions got a " 2"-style suffix).
@@ -1166,6 +1236,7 @@ export type MultipartField = { name: string;
  * `value` is sent as a plain text part.
  */
 value: string; filePath: string | null; contentType: string | null; enabled?: boolean }
+export type NetworkSettingsView = { proxy: ProxyView | null; clientCerts: ClientCert[]; extraCaCerts: string[] }
 /**
  * OAuth2 provider settings, vault-scoped. The client secret (when a flow
  * needs one) lives as an ordinary secret key named by `clientSecretKey`.
@@ -1196,6 +1267,15 @@ export type OauthStatus = {
  * none | valid | expired
  */
 state: string; expiresAt: number | null }
+/**
+ * The non-secret proxy fields the frontend can set.
+ */
+export type ProxyInput = { url: string; noProxy?: string[]; username: string | null }
+/**
+ * Proxy as shown to the frontend: the password never crosses, only whether one
+ * is stored (mirrors the vault's secret discipline — invariant #8).
+ */
+export type ProxyView = { url: string; noProxy: string[]; username: string | null; hasPassword: boolean }
 /**
  * How a request authenticates. Kept as a first-class field (not baked into
  * `headers`) so the Auth tab owns it cleanly and it materializes into the
@@ -1349,6 +1429,11 @@ default: string;
  */
 options: string[] }
 export type RunReport = { ok: boolean; error: string | null; steps: StepRunRecord[] }
+/**
+ * How a write-only secret changes across an edit: leave it, remove it, or
+ * replace it. Lets the UI save proxy fields without re-entering the password.
+ */
+export type SecretUpdate = { type: "keep" } | { type: "clear" } | { type: "set"; value: string }
 export type Step = { kind: "request"; id: string; name: string; request: HttpRequest; sourceId?: string | null; frozen: boolean } | 
 /**
  * References another routine and runs it as a nested sub-flow. `sourceId`

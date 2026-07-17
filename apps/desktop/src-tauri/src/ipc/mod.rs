@@ -179,10 +179,34 @@ pub struct SendControl {
     live: std::sync::Mutex<HashMap<String, (u64, tokio::sync::watch::Sender<bool>)>>,
 }
 
+/// The workspace root currently open in the window. Frontend-driven sends carry
+/// the request but not the root, so we record it on open and read it here to
+/// resolve machine-local network settings (proxy / mTLS / CA) at send time.
+#[derive(Default)]
+pub struct ActiveWorkspace(std::sync::Mutex<Option<PathBuf>>);
+
+impl ActiveWorkspace {
+    fn set(&self, root: &std::path::Path) {
+        *self.0.lock().unwrap() = Some(root.to_path_buf());
+    }
+
+    /// The active workspace's resolved network context (empty when no workspace
+    /// is open — i.e. no proxy or client cert applied).
+    fn network(&self) -> crate::storage::network::NetworkContext {
+        self.0
+            .lock()
+            .unwrap()
+            .as_deref()
+            .map(crate::storage::network::context_for)
+            .unwrap_or_default()
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_request(
     control: tauri::State<'_, SendControl>,
+    active: tauri::State<'_, ActiveWorkspace>,
     send_id: String,
     request: HttpRequest,
     env: Option<EnvRef>,
@@ -200,13 +224,14 @@ pub async fn send_request(
         None => request,
     };
 
+    let net = active.network();
     let token = control.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (tx, rx) = tokio::sync::watch::channel(false);
     // A rare same-id resend supersedes (and stops) the previous send.
     if let Some((_, old)) = control.live.lock().unwrap().insert(send_id.clone(), (token, tx)) {
         let _ = old.send(true);
     }
-    let result = http::engine::send_with_cancel(request, rx).await;
+    let result = http::engine::send_with_cancel(request, &net, rx).await;
     {
         let mut live = control.live.lock().unwrap();
         if live.get(&send_id).is_some_and(|(t, _)| *t == token) {
@@ -230,7 +255,11 @@ fragment TypeRef on __Type { kind name ofType { kind name ofType { kind name ofT
 /// the frontend caches the result per URL.
 #[tauri::command]
 #[specta::specta]
-pub async fn introspect_graphql(request: HttpRequest, env: Option<EnvRef>) -> AppResult<String> {
+pub async fn introspect_graphql(
+    active: tauri::State<'_, ActiveWorkspace>,
+    request: HttpRequest,
+    env: Option<EnvRef>,
+) -> AppResult<String> {
     let mut request = match env {
         Some(env) => {
             crate::oauth::ensure_fresh(std::path::Path::new(&env.vault_path), &env.variant).await?;
@@ -246,7 +275,7 @@ pub async fn introspect_graphql(request: HttpRequest, env: Option<EnvRef>) -> Ap
         query: INTROSPECTION_QUERY.into(),
         variables: String::new(),
     };
-    let response = http::engine::send(request).await?;
+    let response = http::engine::send(request, &active.network()).await?;
     match response.body {
         crate::http::types::ResponseBody::Text { text } => Ok(text),
         _ => Err(AppError::InvalidRequest("endpoint returned a non-text response".into())),
@@ -260,6 +289,142 @@ pub fn cancel_send(control: tauri::State<'_, SendControl>, send_id: String) {
     if let Some((_, tx)) = control.live.lock().unwrap().remove(&send_id) {
         let _ = tx.send(true);
     }
+}
+
+// ── Network settings (machine-local, per workspace) ───────────────────────────
+
+use crate::storage::network::{self, CertFormat, ClientCert, ProxyConfig};
+
+/// Proxy as shown to the frontend: the password never crosses, only whether one
+/// is stored (mirrors the vault's secret discipline — invariant #8).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyView {
+    pub url: String,
+    pub no_proxy: Vec<String>,
+    pub username: Option<String>,
+    pub has_password: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkSettingsView {
+    pub proxy: Option<ProxyView>,
+    pub client_certs: Vec<ClientCert>,
+    pub extra_ca_certs: Vec<String>,
+}
+
+/// The non-secret proxy fields the frontend can set.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyInput {
+    pub url: String,
+    #[serde(default)]
+    pub no_proxy: Vec<String>,
+    pub username: Option<String>,
+}
+
+/// How a write-only secret changes across an edit: leave it, remove it, or
+/// replace it. Lets the UI save proxy fields without re-entering the password.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SecretUpdate {
+    Keep,
+    Clear,
+    Set { value: String },
+}
+
+/// This workspace's network settings, secrets redacted to presence booleans.
+#[tauri::command]
+#[specta::specta]
+pub fn network_settings(root: String) -> NetworkSettingsView {
+    let root = PathBuf::from(root);
+    let settings = network::load(&root);
+    NetworkSettingsView {
+        proxy: settings.proxy.map(|p| ProxyView {
+            has_password: network::proxy_password(&root).is_some(),
+            url: p.url,
+            no_proxy: p.no_proxy,
+            username: p.username,
+        }),
+        client_certs: settings.client_certs,
+        extra_ca_certs: settings.extra_ca_certs,
+    }
+}
+
+/// Set or clear the proxy. `None` removes it (and drops any stored password);
+/// otherwise the password `SecretUpdate` decides the keychain side-effect.
+#[tauri::command]
+#[specta::specta]
+pub fn save_network_proxy(
+    root: String,
+    proxy: Option<ProxyInput>,
+    password: SecretUpdate,
+) -> AppResult<()> {
+    let root = PathBuf::from(root);
+    let mut settings = network::load(&root);
+    match proxy {
+        None => {
+            settings.proxy = None;
+            network::save(&root, &settings)?;
+            network::delete_proxy_password(&root)?;
+        }
+        Some(p) => {
+            settings.proxy = Some(ProxyConfig {
+                url: p.url,
+                no_proxy: p.no_proxy,
+                username: p.username,
+            });
+            network::save(&root, &settings)?;
+            match password {
+                SecretUpdate::Keep => {}
+                SecretUpdate::Clear => network::delete_proxy_password(&root)?,
+                SecretUpdate::Set { value } => network::set_proxy_password(&root, &value)?,
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Add (new id) or update (matching id) a client certificate. Returns the id.
+#[tauri::command]
+#[specta::specta]
+pub fn save_client_cert(
+    root: String,
+    id: Option<String>,
+    host: String,
+    path: String,
+) -> AppResult<String> {
+    let root = PathBuf::from(root);
+    let mut settings = network::load(&root);
+    let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+    let cert = ClientCert { id: id.clone(), host, path, format: CertFormat::Pem };
+    match settings.client_certs.iter_mut().find(|c| c.id == id) {
+        Some(existing) => *existing = cert,
+        None => settings.client_certs.push(cert),
+    }
+    network::save(&root, &settings)?;
+    Ok(id)
+}
+
+/// Remove a client certificate by id.
+#[tauri::command]
+#[specta::specta]
+pub fn delete_client_cert(root: String, id: String) -> AppResult<()> {
+    let root = PathBuf::from(root);
+    let mut settings = network::load(&root);
+    settings.client_certs.retain(|c| c.id != id);
+    network::save(&root, &settings)
+}
+
+/// Replace the list of extra trusted CA certificate paths.
+#[tauri::command]
+#[specta::specta]
+pub fn save_extra_ca_certs(root: String, paths: Vec<String>) -> AppResult<()> {
+    let root = PathBuf::from(root);
+    let mut settings = network::load(&root);
+    settings.extra_ca_certs = paths;
+    network::save(&root, &settings)
 }
 
 // ── curl ─────────────────────────────────────────────────────────────────────
@@ -436,6 +601,8 @@ fn open_workspace_at(
     crate::storage::config::record_open(root);
     // Point the undo journal here; switching roots clears it.
     tauri::Manager::state::<UndoState>(app).rebind(root);
+    // Remember the active root so sends can resolve this workspace's network settings.
+    tauri::Manager::state::<ActiveWorkspace>(app).set(root);
     Ok(ws)
 }
 

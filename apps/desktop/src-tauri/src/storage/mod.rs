@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod named;
+pub mod network;
 pub mod order;
 pub mod schema;
 pub mod trash;

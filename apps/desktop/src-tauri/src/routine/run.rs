@@ -24,6 +24,7 @@ use super::schema::{Combinator, Condition, Routine, RoutineConfig, RuleOp, Step}
 use crate::error::AppResult;
 use crate::http::types::{KeyValue, ResponseBody};
 use crate::http::{self, HttpRequest, HttpResponse, RequestBody};
+use crate::storage::network::{self, NetworkContext};
 use crate::storage::workspace;
 use crate::util::now_millis;
 
@@ -519,6 +520,9 @@ struct Runner<'e> {
     sent_any_request: bool,
     /// Full runs walk condition branches; explicit step-list runs do not.
     descend_branches: bool,
+    /// Machine-local proxy / mTLS / CA settings for this workspace, resolved
+    /// once and applied to every send.
+    net: NetworkContext,
 }
 
 fn record(step_id: &str, slug: &str, state: &str) -> StepRunRecord {
@@ -771,7 +775,7 @@ impl Runner<'_> {
                 self.sent_any_request = true;
                 // Network failures retry with a fixed backoff; HTTP statuses
                 // are responses (branch on them), so they never retry.
-                let mut outcome = http::send(resolved.clone()).await;
+                let mut outcome = http::send(resolved.clone(), &self.net).await;
                 for _ in 0..self.config.retry_attempts {
                     if outcome.is_ok() {
                         break;
@@ -780,7 +784,7 @@ impl Runner<'_> {
                         self.config.retry_backoff_ms,
                     ))
                     .await;
-                    outcome = http::send(resolved.clone()).await;
+                    outcome = http::send(resolved.clone(), &self.net).await;
                 }
                 match outcome {
                     Ok(resp) => {
@@ -1074,6 +1078,7 @@ pub async fn run(
         config: routine.config.clone(),
         sent_any_request: false,
         descend_branches: true,
+        net: network::context_for(root),
     };
 
     // 0 = unlimited; otherwise the whole run races a hard budget. Either way
@@ -1225,6 +1230,7 @@ pub async fn run_steps(
         config: routine.config.clone(),
         sent_any_request: false,
         descend_branches: false,
+        net: network::context_for(root),
     };
     let was_cancelled = {
         let work = async {

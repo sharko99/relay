@@ -445,7 +445,8 @@ async fn send_saved(shared: &Shared, args: &Value) -> AppResult<Value> {
         ),
         None => (node.request.clone(), Vec::new()),
     };
-    let response = crate::http::send(request).await?;
+    let net = crate::storage::network::context_for(&shared.root);
+    let response = crate::http::send(request, &net).await?;
     // Recorded like an in-app send, so the response shows up in the app's
     // history dropdown. Best-effort — a history failure doesn't fail the send.
     let _ = history::record(&shared.root, &node.id, &node.request, &response);
@@ -470,7 +471,8 @@ async fn send_http(shared: &Shared, args: &Value) -> AppResult<Value> {
         ),
         None => (request, Vec::new()),
     };
-    let response = crate::http::send(request).await?;
+    let net = crate::storage::network::context_for(&shared.root);
+    let response = crate::http::send(request, &net).await?;
     Ok(redact_json(response_summary(&response), &secrets))
 }
 

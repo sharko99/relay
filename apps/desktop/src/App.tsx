@@ -7,6 +7,7 @@ import { CommandPalette } from '@/features/command-palette/CommandPalette';
 import { VaultEditor } from '@/features/environments/VaultEditor';
 import { ExportCodeDialog } from '@/features/export-code/ExportCodeDialog';
 import { McpManager } from '@/features/mcp/McpManager';
+import { NetworkSettings } from '@/features/preferences/NetworkSettings';
 import { maybeAutoNameOpen } from '@/features/requests/autoName';
 import { CookieManager } from '@/features/requests/CookieManager';
 import { exportPostmanFlow, exportVaultEnvFlow } from '@/features/requests/exporters';
@@ -125,6 +126,9 @@ function handleMenuAction(action: string) {
     case 'cookies':
       useUI.getState().openCookies();
       break;
+    case 'network-settings':
+      useUI.getState().openNetwork();
+      break;
     case 'webhook-listener':
       void useWebhook.getState().openPanel();
       break;
@@ -139,6 +143,7 @@ export function App() {
   const editorOpen = useVaults((s) => s.editorOpen);
   const mcpManagerOpen = useMcp((s) => s.managerOpen);
   const cookiesOpen = useUI((s) => s.cookiesOpen);
+  const networkOpen = useUI((s) => s.networkOpen);
   const openRoutine = useRoutines((s) => s.openRoutine);
   const webhookOpen = useWebhook((s) => s.panelOpen);
 
@@ -305,6 +310,11 @@ export function App() {
         case 'k':
           e.preventDefault();
           useUI.getState().togglePalette();
+          break;
+        case ',':
+          // macOS Settings convention: opens machine-local network settings.
+          e.preventDefault();
+          useUI.getState().openNetwork();
           break;
         case 'f':
           // Find & replace across the open routine (reachable from editable
@@ -491,6 +501,7 @@ export function App() {
       {editorOpen && <VaultEditor />}
       {mcpManagerOpen && <McpManager />}
       {cookiesOpen && <CookieManager />}
+      {networkOpen && <NetworkSettings />}
       <ExportCodeDialog />
       <RunPromptOverlay />
       <CommandPalette onSend={send} />

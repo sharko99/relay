@@ -130,6 +130,11 @@ fn ipc_builder() -> Builder<tauri::Wry> {
         ipc::list_cookies,
         ipc::delete_cookie,
         ipc::clear_cookies,
+        ipc::network_settings,
+        ipc::save_network_proxy,
+        ipc::save_client_cert,
+        ipc::delete_client_cert,
+        ipc::save_extra_ca_certs,
     ])
         .events(collect_events![
             watch::WorkspaceFileChanged,
@@ -154,6 +159,7 @@ pub fn run() {
         .manage(mcp::serve::ServeState::default())
         .manage(ipc::RunControl::default())
         .manage(ipc::SendControl::default())
+        .manage(ipc::ActiveWorkspace::default())
         .manage(ipc::PendingInput::default())
         .manage(watch::WatcherState::default())
         .manage(webhook::WebhookState::default())

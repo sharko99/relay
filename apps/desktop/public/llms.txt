@@ -128,6 +128,12 @@ shared by single sends and routine steps — a login response's cookies ride
 along on later requests to the same site. `useCookies: false` opts a request
 out.
 
+Network (proxy, mTLS client certificates, extra trusted CA roots) is configured
+per workspace in the app's Settings (menu Relay > Settings, or Cmd+,), not in
+these files. It is machine-local: proxy URLs and absolute certificate paths stay
+off the shareable workspace YAML, and the proxy password lives in the OS
+keychain. There is nothing to author here for it.
+
 `body` is a discriminated union keyed by `type`, with the payload (when any) under
 `value`:
 

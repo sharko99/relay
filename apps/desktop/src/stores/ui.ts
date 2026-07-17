@@ -10,12 +10,16 @@ interface UIState {
   aiAvailable: boolean;
   /** Whether the session-cookie manager overlay is showing. */
   cookiesOpen: boolean;
+  /** Whether the network settings (proxy / mTLS / CA) overlay is showing. */
+  networkOpen: boolean;
 
   openPalette: () => void;
   closePalette: () => void;
   togglePalette: () => void;
   openCookies: () => void;
   closeCookies: () => void;
+  openNetwork: () => void;
+  closeNetwork: () => void;
 
   applyTheme: () => void;
   toggleTheme: () => void;
@@ -31,12 +35,15 @@ export const useUI = create<UIState>((set, get) => ({
   theme: 'dark',
   aiAvailable: false,
   cookiesOpen: false,
+  networkOpen: false,
 
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),
   togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
   openCookies: () => set({ cookiesOpen: true }),
   closeCookies: () => set({ cookiesOpen: false }),
+  openNetwork: () => set({ networkOpen: true }),
+  closeNetwork: () => set({ networkOpen: false }),
 
   applyTheme: () => {
     const saved = (localStorage.getItem('relay.theme') as Theme | null) ?? 'dark';
