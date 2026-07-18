@@ -23,7 +23,7 @@ pub struct MenuAction {
 
 /// Ids of the app-action items (everything else on the bar is predefined).
 const CUSTOM: &[&str] = &[
-    "network-settings",
+    "settings",
     "new-request",
     "new-folder",
     "new-routine",
@@ -50,7 +50,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .about(None)
         .separator()
         // OS convention (⌘, lives in the keymap, so no accelerator here — system #12).
-        .text("network-settings", "Settings…")
+        .text("settings", "Settings…")
         .separator()
         .hide()
         .hide_others()

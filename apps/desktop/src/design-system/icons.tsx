@@ -21,6 +21,7 @@ import {
   Magnifer,
   Maximize,
   Play,
+  QuestionCircle,
   Refresh,
   Routing,
   Safe2,
@@ -70,6 +71,7 @@ export const LockSimpleIcon = solid(Lock);
 export const LockOpenIcon = solid(LockUnlocked);
 export const MagnifyingGlassIcon = solid(Magnifer);
 export const PlayIcon = solid(Play);
+export const QuestionCircleIcon = solid(QuestionCircle);
 export const RefreshIcon = solid(Refresh);
 export const ShieldCheckIcon = solid(ShieldCheck);
 export const SnowflakeIcon = solid(Snowflake);

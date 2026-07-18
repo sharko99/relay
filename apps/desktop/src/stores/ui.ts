@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { commands } from '@/ipc';
 
 type Theme = 'light' | 'dark';
+export type SettingsTab = 'general' | 'network' | 'shortcuts' | 'help';
 
 interface UIState {
   paletteOpen: boolean;
@@ -10,16 +11,16 @@ interface UIState {
   aiAvailable: boolean;
   /** Whether the session-cookie manager overlay is showing. */
   cookiesOpen: boolean;
-  /** Whether the network settings (proxy / mTLS / CA) overlay is showing. */
-  networkOpen: boolean;
+  /** The app Settings modal: null when closed, else the active tab. */
+  settingsTab: SettingsTab | null;
 
   openPalette: () => void;
   closePalette: () => void;
   togglePalette: () => void;
   openCookies: () => void;
   closeCookies: () => void;
-  openNetwork: () => void;
-  closeNetwork: () => void;
+  openSettings: (tab?: SettingsTab) => void;
+  closeSettings: () => void;
 
   applyTheme: () => void;
   toggleTheme: () => void;
@@ -35,15 +36,15 @@ export const useUI = create<UIState>((set, get) => ({
   theme: 'dark',
   aiAvailable: false,
   cookiesOpen: false,
-  networkOpen: false,
+  settingsTab: null,
 
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),
   togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
   openCookies: () => set({ cookiesOpen: true }),
   closeCookies: () => set({ cookiesOpen: false }),
-  openNetwork: () => set({ networkOpen: true }),
-  closeNetwork: () => set({ networkOpen: false }),
+  openSettings: (tab = 'general') => set({ settingsTab: tab }),
+  closeSettings: () => set({ settingsTab: null }),
 
   applyTheme: () => {
     const saved = (localStorage.getItem('relay.theme') as Theme | null) ?? 'dark';

@@ -211,11 +211,17 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
       { id: 'mcp', label: 'Manage MCP servers', group: 'Action', run: () => mcp.openManager() },
       { id: 'cookies', label: 'Cookies', group: 'Action', run: () => ui.openCookies() },
       {
-        id: 'network',
-        label: 'Network settings',
+        id: 'settings',
+        label: 'Settings',
         hint: '⌘,',
         group: 'Action',
-        run: () => ui.openNetwork(),
+        run: () => ui.openSettings(),
+      },
+      {
+        id: 'network',
+        label: 'Network settings',
+        group: 'Action',
+        run: () => ui.openSettings('network'),
       },
       {
         id: 'webhook',
