@@ -938,7 +938,7 @@ export const OAUTH_STATUS = { state: 'valid', expiresAt: NOW + 52 * MIN };
 
 // --- app-level odds and ends -----------------------------------------------
 
-export const APP_INFO: AppInfo = { name: 'Relay', version: '1.0.0-rc.1', tauriVersion: '2.6.2' };
+export const APP_INFO: AppInfo = { name: 'Relay', version: '1.0.0-rc.2', tauriVersion: '2.6.2' };
 export const UNDO_STATUS: UndoStatus = { undo: 'Edit Mission detail', redo: null };
 
 export const MCP_SERVERS: McpServerConfig[] = [

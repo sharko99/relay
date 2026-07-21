@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "description": "A keyboard-first, open-source API client. Sleek, local-first, MCP-native.",
   "license": "MIT",

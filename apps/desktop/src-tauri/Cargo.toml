@@ -1,6 +1,6 @@
 [package]
 name = "relay"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 description = "A keyboard-first, open-source API client."
 authors = ["Relay contributors"]
 edition = "2021"
