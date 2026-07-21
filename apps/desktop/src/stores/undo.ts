@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { tr } from '@/i18n';
 import { commands, RelayError, unwrap } from '@/ipc';
 import { useRoutines } from './routines';
 import { useToast } from './toast';
@@ -29,7 +30,6 @@ async function apply(kind: 'undo' | 'redo') {
   await ws.saveOpen();
   await rt.save();
 
-  const verb = kind === 'undo' ? 'Undo' : 'Redo';
   let label: string;
   try {
     ({ label } = unwrap(await (kind === 'undo' ? commands.undo() : commands.redo())));
@@ -37,13 +37,24 @@ async function apply(kind: 'undo' | 'redo') {
     if (!(e instanceof RelayError)) throw e;
     // An empty stack is a quiet no-op; anything else deserves a notice.
     if (e.kind === 'invalidRequest') return;
-    const message = e.kind === 'conflict' ? `Changed on disk. ${verb} skipped.` : `${verb} failed.`;
+    const m = tr().sidebar.undo;
+    const message =
+      e.kind === 'conflict'
+        ? kind === 'undo'
+          ? m.undoConflict
+          : m.redoConflict
+        : kind === 'undo'
+          ? m.undoFailed
+          : m.redoFailed;
     useToast.getState().show({ message }, { durationMs: 4000 });
     return;
   }
-  useToast
-    .getState()
-    .show({ message: `${kind === 'undo' ? 'Undid' : 'Redid'} ${label}` }, { durationMs: 2500 });
+  useToast.getState().show(
+    {
+      message: kind === 'undo' ? tr().sidebar.undo.undid(label) : tr().sidebar.undo.redid(label),
+    },
+    { durationMs: 2500 },
+  );
 
   // Disk changed under the trees (and, for an undone import, the vaults) —
   // reload, then re-point open documents and selections at what the restore

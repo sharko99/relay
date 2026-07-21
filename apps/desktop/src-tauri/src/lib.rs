@@ -30,6 +30,8 @@ fn ipc_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
         ipc::app_info,
+        ipc::app_language,
+        ipc::set_app_language,
         ipc::send_request,
         ipc::cancel_send,
         ipc::import_curl,
@@ -170,7 +172,10 @@ pub fn run() {
         .setup(move |app| {
             builder.mount_events(app);
             let handle = app.handle().clone();
-            app.set_menu(menu::build(&handle)?)?;
+            let locale = menu::Locale::from_tag(
+                storage::config::load().language.as_deref().unwrap_or_default(),
+            );
+            app.set_menu(menu::build(&handle, locale)?)?;
             app.on_menu_event(|app, event| menu::on_event(app, event.id()));
             // Stream journal changes to the frontend (palette labels, keymap).
             let status_handle = app.handle().clone();

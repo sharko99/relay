@@ -2,6 +2,7 @@ import { enabledHeaders, finalUrl, graphqlPayload } from '@/features/requests/co
 import { condOf, ruleText, slugify, valueKind } from '@/features/routines/conditions';
 import { hasRunData, REF_RE } from '@/features/routines/deps';
 import { flattenSteps } from '@/features/routines/ops';
+import { tr } from '@/i18n';
 import type {
   Condition,
   HttpRequest,
@@ -282,7 +283,7 @@ function analyzeRoutine(routine: Routine, ctx: Ctx): RoutineFnIR {
         case 'request': {
           const request = resolveRequest(step, ctx);
           if (!request) {
-            ctx.warnings.add(`"${step.name}" skipped: its source request no longer exists.`);
+            ctx.warnings.add(tr().exportCode.dialog.warnings.sourceRequestMissing(step.name));
             break;
           }
           const rec = recordFor(report, step.id);
@@ -347,7 +348,7 @@ function analyzeRoutine(routine: Routine, ctx: Ctx): RoutineFnIR {
         case 'select': {
           const name = step.capture.trim();
           if (!name) {
-            ctx.warnings.add(`"${step.name}" skipped: it has no capture name.`);
+            ctx.warnings.add(tr().exportCode.dialog.warnings.noCaptureName(step.name));
             break;
           }
           const source = classifyCapturePath(step.source, scope, ctx);
@@ -382,7 +383,7 @@ function analyzeRoutine(routine: Routine, ctx: Ctx): RoutineFnIR {
         case 'prompt': {
           const name = step.var.trim();
           if (!name) {
-            ctx.warnings.add(`"${step.name}" skipped: it has no variable name.`);
+            ctx.warnings.add(tr().exportCode.dialog.warnings.noVariableName(step.name));
             break;
           }
           const paramName = scope.options.claim(camelIdent(name));
@@ -406,11 +407,11 @@ function analyzeRoutine(routine: Routine, ctx: Ctx): RoutineFnIR {
         case 'subroutine': {
           const child = step.sourceId ? ctx.source?.childrenById.get(step.sourceId) : undefined;
           if (!child) {
-            ctx.warnings.add(`"${step.name}" skipped: its routine no longer exists.`);
+            ctx.warnings.add(tr().exportCode.dialog.warnings.routineMissing(step.name));
             break;
           }
           if (ctx.visiting.has(child.id)) {
-            ctx.warnings.add(`"${step.name}" skipped: circular routine reference.`);
+            ctx.warnings.add(tr().exportCode.dialog.warnings.circularReference(step.name));
             break;
           }
           const childIR = analyzeRoutine(child, ctx);
@@ -664,7 +665,7 @@ function analyzeRequest(
         parts.push({ kind: 'ref', path: env });
       } else if (scope === null) {
         // Outside a routine only vault keys resolve; keep the ref literal.
-        ctx.warnings.add(`"${name}": {{${raw}}} has no source here and stays literal.`);
+        ctx.warnings.add(tr().exportCode.dialog.warnings.noSourceHere(name, raw));
         parts.push({ kind: 'lit', text: m[0] });
       } else {
         parts.push({ kind: 'ref', path: { kind: 'var', varName: paramFor(raw), path: [] } });
@@ -976,7 +977,7 @@ function parseTemplate(text: string, scope: Scope, ctx: Ctx): Template {
     if (m.index > last) parts.push({ kind: 'lit', text: text.slice(last, m.index) });
     const path = classifyRef(m[1], scope, ctx);
     if (path.kind === 'unresolved') {
-      ctx.warnings.add(`{{${m[1]}}} can't be resolved here and stays literal.`);
+      ctx.warnings.add(tr().exportCode.dialog.warnings.unresolved(m[1]));
       parts.push({ kind: 'lit', text: m[0] });
     } else {
       parts.push({ kind: 'ref', path });

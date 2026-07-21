@@ -50,8 +50,8 @@ works app-wide, and deletes go through the OS trash.
 certificates, and custom DNS, kept machine-local and out of the shareable files.
 
 And throughout: a command palette that teaches every shortcut, in-app guides on each
-feature's first open, and on-device AI naming on Apple Silicon that never sends a byte
-anywhere.
+feature's first open, an interface in English or French, and on-device AI naming on
+Apple Silicon that never sends a byte anywhere.
 
 ## The workspace is files
 

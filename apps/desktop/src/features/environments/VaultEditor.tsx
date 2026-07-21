@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { LockOpenIcon, LockSimpleIcon, XIcon } from '@/design-system/icons';
 import { OverlayModal } from '@/design-system/OverlayModal';
+import { useI18n } from '@/i18n';
 import type { Cell, CellKind, Variant, Vault, VaultKey } from '@/ipc';
 import { commands } from '@/ipc';
 import { confirmDialog } from '@/stores/confirm';
@@ -14,6 +15,7 @@ function uid() {
 }
 
 export function VaultEditor() {
+  const t = useI18n((s) => s.t);
   const vaults = useVaults((s) => s.vaults);
   const activeVaultPath = useVaults((s) => s.activeVaultPath);
   const closeEditor = useVaults((s) => s.closeEditor);
@@ -84,9 +86,9 @@ export function VaultEditor() {
   const demoteKey = async (keyName: string) => {
     if (!editingPath || !vault) return;
     const ok = await confirmDialog({
-      title: `Store "${keyName}" as plaintext?`,
-      message: 'Its value moves out of the Keychain and is saved to the vault file as plaintext.',
-      confirmLabel: 'Write to disk',
+      title: t.vaults.secrets.demoteTitle(keyName),
+      message: t.vaults.secrets.demoteMessage,
+      confirmLabel: t.vaults.secrets.demoteConfirm,
       danger: true,
     });
     if (!ok) return;
@@ -120,13 +122,13 @@ export function VaultEditor() {
       <div className="flex w-52 shrink-0 flex-col border-r border-border bg-surface-2">
         <div className="flex items-center justify-between px-3 py-3">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-            Vaults
+            {t.vaults.editor.heading}
           </span>
           <button
             type="button"
             onClick={() => void createVault('Vault')}
             className="flex size-5 items-center justify-center rounded-control text-muted hover:bg-surface-3 hover:text-fg"
-            title="New vault"
+            title={t.vaults.editor.newVault}
           >
             <span className="text-base leading-none">+</span>
           </button>
@@ -160,7 +162,7 @@ export function VaultEditor() {
               className="rounded-control bg-transparent px-1 py-0.5 text-sm font-semibold text-fg hover:bg-surface-2 focus-visible:bg-surface-2"
             />
           ) : (
-            <span className="text-sm text-subtle">No vault selected</span>
+            <span className="text-sm text-subtle">{t.vaults.editor.noVaultSelected}</span>
           )}
           <div className="flex items-center gap-2">
             {vault && (
@@ -175,7 +177,11 @@ export function VaultEditor() {
                       mode === m ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg',
                     )}
                   >
-                    {m === 'table' ? 'Table' : m === 'env' ? '.env' : 'OAuth'}
+                    {m === 'table'
+                      ? t.vaults.editor.modeTable
+                      : m === 'env'
+                        ? t.vaults.editor.modeEnv
+                        : t.vaults.editor.modeOauth}
                   </button>
                 ))}
               </div>
@@ -187,17 +193,16 @@ export function VaultEditor() {
                   // Vaults stay permanent (their keychain secrets are purged) —
                   // so this always confirms before deleting.
                   const ok = await confirmDialog({
-                    title: `Delete "${vault.name}"?`,
-                    message:
-                      "This vault and its secrets are removed permanently. This can't be undone.",
-                    confirmLabel: 'Delete',
+                    title: t.vaults.editor.deleteVaultTitle(vault.name),
+                    message: t.vaults.editor.deleteVaultMessage,
+                    confirmLabel: t.common.delete,
                     danger: true,
                   });
                   if (ok) void deleteVault(editingPath);
                 }}
                 className="rounded-control px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-status-server-error"
               >
-                Delete vault
+                {t.vaults.editor.deleteVault}
               </button>
             )}
             <button
@@ -227,6 +232,7 @@ export function VaultEditor() {
  *  source of truth while typing; it derives from the vault only on mount and
  *  on variant switch, so incomplete lines survive the keystroke round-trip. */
 function EnvView({ vault, onChange }: { vault: Vault; onChange: (vault: Vault) => void }) {
+  const t = useI18n((s) => s.t);
   const [variantId, setVariantId] = useState(
     () => (vault.variants.find((v) => v.isDefault) ?? vault.variants[0])?.id ?? '',
   );
@@ -242,8 +248,8 @@ function EnvView({ vault, onChange }: { vault: Vault; onChange: (vault: Vault) =
     (k) => !k.secret && k.cells.find((c) => c.variant === variantId)?.kind.type === 'inherit',
   ).length;
   const hidden = [
-    secrets > 0 && `${secrets} secret${secrets === 1 ? '' : 's'}`,
-    inherited > 0 && `${inherited} inherited`,
+    secrets > 0 && t.vaults.editor.secretCount(secrets),
+    inherited > 0 && t.vaults.editor.inheritedCount(inherited),
   ]
     .filter(Boolean)
     .join(', ');
@@ -264,7 +270,9 @@ function EnvView({ vault, onChange }: { vault: Vault; onChange: (vault: Vault) =
             {v.name}
           </button>
         ))}
-        {hidden && <span className="ml-auto text-[11px] text-subtle">Hidden: {hidden}</span>}
+        {hidden && (
+          <span className="ml-auto text-[11px] text-subtle">{t.vaults.editor.hidden(hidden)}</span>
+        )}
       </div>
       <textarea
         value={text}
@@ -273,7 +281,7 @@ function EnvView({ vault, onChange }: { vault: Vault; onChange: (vault: Vault) =
           onChange(applyEnvText(vault, variantId, e.target.value));
         }}
         spellCheck={false}
-        placeholder="KEY=value"
+        placeholder={t.vaults.editor.envPlaceholder}
         className="min-h-0 flex-1 resize-none bg-transparent p-3 font-mono text-[12px] leading-relaxed text-fg outline-none placeholder:text-subtle"
       />
     </div>
@@ -292,6 +300,7 @@ function Matrix({
   /** Turn a secret key back to plaintext (dialog-gated, values written to disk). */
   onDemote: (keyName: string) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const setVariant = (id: string, patch: Partial<Variant>) =>
     onChange({
       ...vault,
@@ -361,7 +370,7 @@ function Matrix({
         <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-border">
             <th className="w-44 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-subtle">
-              Key
+              {t.common.key}
             </th>
             {vault.variants.map((variant) => (
               <th key={variant.id} className="min-w-44 px-2 py-2 text-left">
@@ -373,7 +382,11 @@ function Matrix({
                   />
                   <button
                     type="button"
-                    title={variant.isDefault ? 'Default variant' : 'Mark as default'}
+                    title={
+                      variant.isDefault
+                        ? t.vaults.editor.defaultVariant
+                        : t.vaults.editor.markDefault
+                    }
                     onClick={() => markDefault(variant.id)}
                     className={cn(
                       'text-xs',
@@ -387,7 +400,7 @@ function Matrix({
                       type="button"
                       onClick={() => deleteVariant(variant.id)}
                       className="text-subtle hover:text-status-server-error"
-                      title="Delete variant"
+                      title={t.vaults.editor.deleteVariant}
                     >
                       <XIcon size={11} aria-hidden />
                     </button>
@@ -400,7 +413,7 @@ function Matrix({
                 type="button"
                 onClick={addVariant}
                 className="text-muted hover:text-fg"
-                title="Add variant"
+                title={t.vaults.editor.addVariant}
               >
                 +
               </button>
@@ -415,7 +428,7 @@ function Matrix({
                   <button
                     type="button"
                     onClick={() => toggleSecret(ki)}
-                    title={key.secret ? 'Make plaintext' : 'Make secret'}
+                    title={key.secret ? t.vaults.editor.makePlaintext : t.vaults.editor.makeSecret}
                     className={cn(
                       'flex size-5 shrink-0 items-center justify-center rounded-control hover:bg-surface-2',
                       key.secret ? 'text-accent' : 'text-subtle hover:text-muted',
@@ -453,7 +466,7 @@ function Matrix({
                   type="button"
                   onClick={() => deleteKey(ki)}
                   className="text-subtle opacity-0 transition-opacity hover:text-status-server-error group-hover:opacity-100"
-                  title="Delete key"
+                  title={t.vaults.editor.deleteKey}
                 >
                   <XIcon size={11} aria-hidden />
                 </button>
@@ -463,7 +476,7 @@ function Matrix({
           <tr>
             <td className="px-3 py-2">
               <button type="button" onClick={addKey} className="text-xs text-muted hover:text-fg">
-                + Add key
+                {`+ ${t.vaults.editor.addKey}`}
               </button>
             </td>
           </tr>
@@ -490,6 +503,7 @@ function CellEditor({
   cell: Cell | undefined;
   onChange: (kind: CellKind | null) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [menuOpen, setMenuOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -512,12 +526,12 @@ function CellEditor({
     <div ref={ref} className="relative flex items-center gap-1">
       {cell?.kind.type === 'inherit' ? (
         <span className="flex-1 truncate rounded-[5px] bg-accent-soft px-2 py-1 text-[11px] text-accent">
-          = {inheritName ?? 'unknown'}
+          = {inheritName ?? t.vaults.editor.unknownVariant}
         </span>
       ) : secret ? (
         <input
           type="password"
-          placeholder={cell?.kind.type === 'secret' ? '••••••' : 'secret'}
+          placeholder={cell?.kind.type === 'secret' ? '••••••' : t.vaults.secrets.secretPlaceholder}
           onBlur={(e) => {
             const v = e.target.value;
             if (!v) return;
@@ -531,7 +545,11 @@ function CellEditor({
         <input
           value={cell?.kind.type === 'value' ? cell.kind.value : ''}
           spellCheck={false}
-          placeholder={variant.isDefault ? 'value' : '(default)'}
+          placeholder={
+            variant.isDefault
+              ? t.vaults.editor.valuePlaceholder
+              : t.vaults.editor.defaultPlaceholder
+          }
           onChange={(e) =>
             onChange(e.target.value ? { type: 'value', value: e.target.value } : null)
           }
@@ -543,7 +561,7 @@ function CellEditor({
         type="button"
         onClick={() => setMenuOpen((o) => !o)}
         className="shrink-0 px-0.5 text-subtle hover:text-fg"
-        title="Cell options"
+        title={t.vaults.editor.cellOptions}
       >
         ⋯
       </button>
@@ -552,7 +570,7 @@ function CellEditor({
         <div className="absolute right-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-pop">
           {others.length > 0 && (
             <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-subtle">
-              Inherit from
+              {t.vaults.editor.inheritFrom}
             </div>
           )}
           {others.map((v) => (
@@ -579,7 +597,7 @@ function CellEditor({
             }}
             className="mt-1 block w-full border-t border-border px-3 py-1 text-left text-xs text-muted hover:bg-surface-2"
           >
-            Clear (use default)
+            {t.vaults.editor.clearCell}
           </button>
         </div>
       )}

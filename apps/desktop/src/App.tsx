@@ -32,6 +32,7 @@ import {
 } from '@/features/sidebar/clipboardActions';
 import { Sidebar } from '@/features/sidebar/Sidebar';
 import { WebhookPanel } from '@/features/webhook/WebhookPanel';
+import { tr, useI18n } from '@/i18n';
 import { commands, events, unwrap } from '@/ipc';
 import { useIpcEvent } from '@/ipc/useIpcEvent';
 import { useClaude } from '@/stores/claude';
@@ -54,9 +55,9 @@ import { useWorkspace } from '@/stores/workspace';
  *  Right-click Delete is deliberate enough to skip this. */
 function confirmTrash(count: number): Promise<boolean> {
   return confirmDialog({
-    title: count === 1 ? 'Move to Trash?' : `Move ${count} items to Trash?`,
-    message: 'Deleted items go to the system Trash.',
-    confirmLabel: 'Move to Trash',
+    title: tr().app.moveToTrashTitle(count),
+    message: tr().app.moveToTrashMessage,
+    confirmLabel: tr().app.moveToTrash,
   });
 }
 
@@ -107,7 +108,7 @@ function handleMenuAction(action: string) {
       } else if (ws.openPath) {
         useExportCode.getState().openDialog({ kind: 'request', path: ws.openPath });
       } else {
-        useToast.getState().show({ message: 'Open a request or routine to export' });
+        useToast.getState().show({ message: tr().app.openToExport });
       }
       break;
     }
@@ -115,7 +116,7 @@ function handleMenuAction(action: string) {
       if (rt.openRoutine) void rt.refreshOpen();
       else if (ws.openPath) void ws.refreshOpen();
       else break;
-      useToast.getState().show({ message: 'Reloaded from disk' }, { durationMs: 2000 });
+      useToast.getState().show({ message: tr().app.reloadedFromDisk }, { durationMs: 2000 });
       break;
     }
     case 'command-palette':
@@ -393,7 +394,7 @@ export function App() {
           } else {
             break;
           }
-          useToast.getState().show({ message: 'Reloaded from disk' }, { durationMs: 2000 });
+          useToast.getState().show({ message: tr().app.reloadedFromDisk }, { durationMs: 2000 });
           break;
         }
         // One domain at a time (stores/selection.ts): nodes > request-tree
@@ -530,9 +531,10 @@ export function App() {
 }
 
 function EmptyState() {
+  const t = useI18n((s) => s.t);
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-1 text-sm text-subtle">
-      <p>Select a request, or press ⌘N to create one.</p>
+      <p>{t.app.emptyState}</p>
     </div>
   );
 }

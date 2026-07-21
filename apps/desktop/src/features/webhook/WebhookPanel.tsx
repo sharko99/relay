@@ -3,6 +3,7 @@ import { openContextMenu } from '@/design-system/ContextMenu';
 import { cn } from '@/design-system/cn';
 import { CheckIcon, CopyIcon, RefreshIcon, WebhookIcon } from '@/design-system/icons';
 import { JsonTree } from '@/features/routines/JsonTree';
+import { tr, useI18n } from '@/i18n';
 import { commands, type WebhookCapture, type WebhookConnState } from '@/ipc';
 import { useToast } from '@/stores/toast';
 import { useWebhook } from '@/stores/webhook';
@@ -26,32 +27,37 @@ function copyText(text: string, notice: string) {
 }
 
 function copyCaptureCurl(capture: WebhookCapture) {
-  void commands.exportCurl(captureToRequest(capture)).then((curl) => copyText(curl, 'cURL copied'));
+  void commands
+    .exportCurl(captureToRequest(capture))
+    .then((curl) => copyText(curl, tr().integrations.webhook.curlCopied));
 }
 
 function captureMenu(capture: WebhookCapture): Parameters<typeof openContextMenu>[1] {
   const { saveAsRequest, removeCapture } = useWebhook.getState();
+  const w = tr().integrations.webhook;
   const json = bodyAsJson(capture);
   return [
-    { label: 'Save as request', run: () => void saveAsRequest(capture.id) },
-    { label: 'Copy as cURL', run: () => copyCaptureCurl(capture) },
+    { label: w.saveAsRequest, run: () => void saveAsRequest(capture.id) },
+    { label: w.copyAsCurl, run: () => copyCaptureCurl(capture) },
     ...(capture.body != null
-      ? [{ label: 'Copy body', run: () => copyText(capture.body ?? '', 'Body copied') }]
+      ? [{ label: w.copyBody, run: () => copyText(capture.body ?? '', w.bodyCopied) }]
       : []),
-    ...(json != null
-      ? [{ label: 'Copy body as JSON', run: () => copyText(json, 'JSON copied') }]
-      : []),
+    ...(json != null ? [{ label: w.copyBodyAsJson, run: () => copyText(json, w.jsonCopied) }] : []),
     'separator' as const,
-    { label: 'Delete', danger: true, run: () => removeCapture(capture.id) },
+    { label: tr().common.delete, danger: true, run: () => removeCapture(capture.id) },
   ];
 }
 
-const STATUS_LABEL: Record<WebhookConnState, string> = {
-  idle: 'Idle',
-  connecting: 'Connecting…',
-  listening: 'Listening',
-  error: 'Connection error',
-};
+function statusLabel(status: WebhookConnState): string {
+  const w = tr().integrations.webhook;
+  const labels: Record<WebhookConnState, string> = {
+    idle: w.statusIdle,
+    connecting: w.statusConnecting,
+    listening: w.statusListening,
+    error: w.statusError,
+  };
+  return labels[status];
+}
 
 function StatusDot({ status, className }: { status: WebhookConnState; className?: string }) {
   return (
@@ -70,11 +76,12 @@ function StatusDot({ status, className }: { status: WebhookConnState; className?
 
 /** The channel URL as a click-to-copy pill. */
 function UrlPill({ url, className }: { url: string; className?: string }) {
+  const t = useI18n((s) => s.t);
   return (
     <button
       type="button"
       title={url}
-      onClick={() => copyText(url, 'Webhook URL copied')}
+      onClick={() => copyText(url, t.integrations.webhook.urlCopied)}
       className={cn(
         'flex min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-fg transition-colors hover:border-border-strong',
         className,
@@ -123,6 +130,7 @@ function KeyValueList({
   title: string;
   pairs: { name: string; value: string }[];
 }) {
+  const t = useI18n((s) => s.t);
   if (pairs.length === 0) return null;
   return (
     <section>
@@ -135,8 +143,8 @@ function KeyValueList({
             // biome-ignore lint/suspicious/noArrayIndexKey: headers can repeat
             key={`${pair.name}-${i}`}
             type="button"
-            title="Copy value"
-            onClick={() => copyText(pair.value, `${pair.name} copied`)}
+            title={t.integrations.webhook.copyValue}
+            onClick={() => copyText(pair.value, t.integrations.webhook.namedCopied(pair.name))}
             className="flex items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-accent-soft"
           >
             <span className="shrink-0 text-fg">{pair.name}</span>
@@ -150,11 +158,12 @@ function KeyValueList({
 
 /** Quiet copy-with-confirmation icon for the Body heading row. */
 function BodyCopy({ text }: { text: string }) {
+  const t = useI18n((s) => s.t);
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      title="Copy body"
+      title={t.integrations.webhook.copyBody}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
@@ -176,6 +185,7 @@ function BodyCopy({ text }: { text: string }) {
 }
 
 function CaptureDetail({ capture }: { capture: WebhookCapture }) {
+  const t = useI18n((s) => s.t);
   const saveAsRequest = useWebhook((s) => s.saveAsRequest);
   let json: unknown;
   let parsed = false;
@@ -208,14 +218,14 @@ function CaptureDetail({ capture }: { capture: WebhookCapture }) {
             onClick={() => copyCaptureCurl(capture)}
             className="rounded-control border border-border bg-surface-2 px-2.5 py-1 text-xs text-fg transition-colors hover:border-border-strong"
           >
-            Copy as cURL
+            {t.integrations.webhook.copyAsCurl}
           </button>
           <button
             type="button"
             onClick={() => void saveAsRequest(capture.id)}
             className="rounded-control bg-accent px-2.5 py-1 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
           >
-            Save as request
+            {t.integrations.webhook.saveAsRequest}
           </button>
         </div>
       </div>
@@ -224,7 +234,7 @@ function CaptureDetail({ capture }: { capture: WebhookCapture }) {
         <section>
           <div className="mb-1 flex items-center justify-between gap-2">
             <h3 className="flex items-baseline gap-2 text-[10px] font-semibold uppercase tracking-wider text-subtle">
-              Body
+              {t.integrations.webhook.body}
               {capture.contentType && (
                 <span className="font-mono text-[10px] normal-case tracking-normal">
                   {capture.contentType}
@@ -234,7 +244,7 @@ function CaptureDetail({ capture }: { capture: WebhookCapture }) {
             {!emptyBody && <BodyCopy text={bodyAsJson(capture) ?? capture.body ?? ''} />}
           </div>
           {emptyBody ? (
-            <p className="py-2 text-xs text-subtle">No body.</p>
+            <p className="py-2 text-xs text-subtle">{t.integrations.webhook.noBodyDetail}</p>
           ) : parsed ? (
             <JsonTree
               value={json}
@@ -242,7 +252,7 @@ function CaptureDetail({ capture }: { capture: WebhookCapture }) {
               onCopy={(path) => {
                 const value = valueAtPath(json, path.replace(/^\./, ''));
                 const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
-                copyText(text ?? '', 'Value copied');
+                copyText(text ?? '', t.integrations.webhook.valueCopied);
               }}
               className="max-h-none"
             />
@@ -252,8 +262,8 @@ function CaptureDetail({ capture }: { capture: WebhookCapture }) {
             </pre>
           )}
         </section>
-        <KeyValueList title="Headers" pairs={capture.headers} />
-        <KeyValueList title="Query" pairs={capture.query} />
+        <KeyValueList title={t.integrations.webhook.headers} pairs={capture.headers} />
+        <KeyValueList title={t.integrations.webhook.query} pairs={capture.query} />
       </div>
     </div>
   );
@@ -261,6 +271,7 @@ function CaptureDetail({ capture }: { capture: WebhookCapture }) {
 
 /** Centered guidance when the inbox is empty. */
 function EmptyInbox() {
+  const t = useI18n((s) => s.t);
   const url = useWebhook((s) => s.url);
   const armed = useWebhook((s) => s.armed);
   const status = useWebhook((s) => s.status);
@@ -271,14 +282,12 @@ function EmptyInbox() {
       <WebhookIcon size={28} aria-hidden className="text-subtle" />
       {armed ? (
         <p className="text-sm text-fg">
-          {status === 'listening' ? 'Waiting for requests…' : STATUS_LABEL[status]}
+          {status === 'listening' ? t.integrations.webhook.waiting : statusLabel(status)}
         </p>
       ) : (
         <>
-          <p className="text-sm text-fg">No requests yet.</p>
-          <p className="max-w-md text-xs text-muted">
-            Requests sent to your channel URL appear here.
-          </p>
+          <p className="text-sm text-fg">{t.integrations.webhook.emptyTitle}</p>
+          <p className="max-w-md text-xs text-muted">{t.integrations.webhook.emptyHint}</p>
         </>
       )}
       {url && <UrlPill url={url} className="max-w-md" />}
@@ -288,7 +297,7 @@ function EmptyInbox() {
           onClick={() => void arm()}
           className="rounded-control bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
         >
-          Start listening
+          {t.integrations.webhook.startListening}
         </button>
       )}
     </div>
@@ -296,6 +305,7 @@ function EmptyInbox() {
 }
 
 export function WebhookPanel() {
+  const t = useI18n((s) => s.t);
   const url = useWebhook((s) => s.url);
   const armed = useWebhook((s) => s.armed);
   const status = useWebhook((s) => s.status);
@@ -329,22 +339,22 @@ export function WebhookPanel() {
     <div ref={panelRef} className="flex min-h-0 flex-1 select-none flex-col">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3 py-2.5">
         <WebhookIcon size={14} aria-hidden className="shrink-0 text-accent" />
-        <span className="shrink-0 text-sm font-medium text-fg">Webhook listener</span>
+        <span className="shrink-0 text-sm font-medium text-fg">{t.integrations.webhook.title}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
           <StatusDot status={armed ? status : 'idle'} />
           <span className="min-w-0 truncate" title={statusMessage ?? undefined}>
             {armed
               ? status === 'error' && statusMessage
                 ? statusMessage
-                : STATUS_LABEL[status]
-              : 'Idle'}
+                : statusLabel(status)
+              : t.integrations.webhook.statusIdle}
           </span>
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {url && <UrlPill url={url} className="max-w-72" />}
           <button
             type="button"
-            title="New channel URL"
+            title={t.integrations.webhook.newChannelUrl}
             onClick={() => void useWebhook.getState().regenerate()}
             className="rounded-control border border-border bg-surface-2 p-1.5 text-muted transition-colors hover:border-border-strong hover:text-fg"
           >
@@ -356,7 +366,7 @@ export function WebhookPanel() {
               onClick={() => void useWebhook.getState().disarm()}
               className="rounded-control border border-border bg-surface-2 px-3 py-1 text-xs font-medium text-fg transition-colors hover:border-border-strong"
             >
-              Stop
+              {t.integrations.webhook.stop}
             </button>
           ) : (
             <button
@@ -364,7 +374,7 @@ export function WebhookPanel() {
               onClick={() => void useWebhook.getState().arm()}
               className="rounded-control bg-accent px-3 py-1 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
             >
-              Start listening
+              {t.integrations.webhook.startListening}
             </button>
           )}
         </div>
@@ -377,14 +387,14 @@ export function WebhookPanel() {
           <div className="flex w-72 shrink-0 flex-col border-r border-border">
             <div className="flex shrink-0 items-center border-b border-border px-3 py-1.5">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-subtle">
-                Inbox · {captures.length}
+                {t.integrations.webhook.inbox(captures.length)}
               </span>
               <button
                 type="button"
                 onClick={() => useWebhook.getState().clearCaptures()}
                 className="ml-auto text-[11px] text-subtle transition-colors hover:text-fg"
               >
-                Clear
+                {t.integrations.webhook.clear}
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
@@ -408,7 +418,7 @@ export function WebhookPanel() {
             <CaptureDetail capture={selected} />
           ) : (
             <div className="flex flex-1 items-center justify-center">
-              <p className="text-xs text-subtle">Select a capture.</p>
+              <p className="text-xs text-subtle">{t.integrations.webhook.selectCapture}</p>
             </div>
           )}
         </div>

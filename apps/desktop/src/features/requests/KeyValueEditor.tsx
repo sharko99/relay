@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { cn } from '@/design-system/cn';
 import { CheckIcon, WarningCircleIcon, XIcon } from '@/design-system/icons';
 import { VarInput } from '@/design-system/VarInput';
+import { useI18n } from '@/i18n';
 import type { KeyValue } from '@/ipc';
 
 /**
@@ -17,8 +18,8 @@ import type { KeyValue } from '@/ipc';
 export function KeyValueEditor({
   items,
   onChange,
-  namePlaceholder = 'Key',
-  valuePlaceholder = 'Value',
+  namePlaceholder,
+  valuePlaceholder,
   extraVars,
   warnDuplicates = false,
 }: {
@@ -30,6 +31,9 @@ export function KeyValueEditor({
   extraVars?: string[];
   warnDuplicates?: boolean;
 }) {
+  const t = useI18n((s) => s.t);
+  const namePh = namePlaceholder ?? t.common.key;
+  const valuePh = valuePlaceholder ?? t.common.value;
   const idsRef = useRef<string[]>([]);
   const ghostIdRef = useRef(crypto.randomUUID());
   // Mint ids for rows that appeared from outside (load, curl import, URL sync).
@@ -70,8 +74,8 @@ export function KeyValueEditor({
       enabled={item.enabled ?? true}
       name={item.name}
       value={item.value}
-      namePlaceholder={namePlaceholder}
-      valuePlaceholder={valuePlaceholder}
+      namePlaceholder={namePh}
+      valuePlaceholder={valuePh}
       extraVars={extraVars}
       duplicate={!!item.name && duplicateNames.has(item.name.toLowerCase())}
       onToggle={() => update(i, { enabled: !(item.enabled ?? true) })}
@@ -87,8 +91,8 @@ export function KeyValueEditor({
       enabled
       name=""
       value=""
-      namePlaceholder={namePlaceholder}
-      valuePlaceholder={valuePlaceholder}
+      namePlaceholder={namePh}
+      valuePlaceholder={valuePh}
       extraVars={extraVars}
       onName={(v) => editGhost('name', v)}
       onValue={(v) => editGhost('value', v)}
@@ -144,6 +148,7 @@ function Row({
   onValue: (v: string) => void;
   onRemove?: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     <div className="group flex items-center border-b border-border/60">
       <button
@@ -155,7 +160,7 @@ function Row({
           ghost && 'invisible',
           enabled ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong',
         )}
-        title={enabled ? 'Enabled' : 'Disabled'}
+        title={enabled ? t.common.enabled : t.requests.keyValue.disabled}
       >
         {enabled && <CheckIcon size={9} weight="bold" aria-hidden />}
       </button>
@@ -179,7 +184,7 @@ function Row({
       {duplicate && (
         <span
           className="flex size-6 shrink-0 items-center justify-center text-status-redirect"
-          title="Duplicate name; both rows are sent"
+          title={t.requests.keyValue.duplicateTitle}
         >
           <WarningCircleIcon size={12} aria-hidden />
         </span>
@@ -191,7 +196,7 @@ function Row({
           'flex size-6 shrink-0 items-center justify-center text-subtle opacity-0 transition-opacity hover:text-status-server-error group-hover:opacity-100',
           ghost && 'pointer-events-none',
         )}
-        title="Remove"
+        title={t.common.remove}
       >
         {!ghost && <XIcon size={11} aria-hidden />}
       </button>

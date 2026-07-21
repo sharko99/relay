@@ -14,6 +14,7 @@ import { useAutoName } from '@/features/requests/autoName';
 import { ClaudeLauncher } from '@/features/shell/ClaudeLauncher';
 import { editorLabel, installedEditors } from '@/features/shell/editors';
 import { forgetWorkspace, pickWorkspace, switchWorkspace } from '@/features/shell/session';
+import { tr, useI18n } from '@/i18n';
 import type { RoutineNode, TreeNode, WorkspaceInfo } from '@/ipc';
 import { commands } from '@/ipc';
 import { useDragState } from '@/stores/drag';
@@ -42,10 +43,13 @@ import { InlineNameInput } from './InlineNameInput';
  *  to the OS. Editors only make sense for files, not folders. */
 function fileEntries(path: string, withEditors: boolean): MenuEntry[] {
   return [
-    { label: 'Reveal in Finder', run: () => void commands.revealInFinder(path) },
+    {
+      label: tr().sidebar.fileActions.revealInFinder,
+      run: () => void commands.revealInFinder(path),
+    },
     ...(withEditors
       ? installedEditors().map((id) => ({
-          label: `Open in ${editorLabel(id)}`,
+          label: tr().sidebar.fileActions.openIn(editorLabel(id)),
           run: () => void commands.openInEditor(id, path),
         }))
       : []),
@@ -68,27 +72,28 @@ function openWorkspaceSwitcher(
   workspaces: WorkspaceInfo[],
   root: string | null,
 ) {
+  const t = tr().sidebar;
   const entries: MenuEntry[] = workspaces.map((w) => ({
     label: w.name,
     // ✓ marks the open one; missing folders are flagged (a click re-scaffolds).
-    hint: w.path === root ? '✓' : w.exists ? undefined : 'missing',
+    hint: w.path === root ? '✓' : w.exists ? undefined : t.workspace.missing,
     run: () => void switchWorkspace(w.path),
   }));
   entries.push(
     'separator',
-    { label: 'Open Workspace…', run: () => void pickWorkspace('open') },
-    { label: 'New Workspace…', run: () => void pickWorkspace('new') },
+    { label: t.workspace.openWorkspace, run: () => void pickWorkspace('open') },
+    { label: t.workspace.newWorkspace, run: () => void pickWorkspace('new') },
   );
   if (root) {
     entries.push('separator', {
-      label: 'Reveal in Finder',
+      label: t.fileActions.revealInFinder,
       run: () => void commands.revealInFinder(root),
     });
   }
   const removable = workspaces.filter((w) => w.path !== root);
   if (removable.length > 0) {
     entries.push({
-      label: 'Remove from Recent',
+      label: t.workspace.removeFromRecent,
       submenu: removable.map((w) => ({
         label: w.name,
         run: () => void forgetWorkspace(w.path),
@@ -132,6 +137,7 @@ function visibleRoutinePaths(tree: RoutineNode[], expanded: Record<string, boole
 }
 
 export function Sidebar() {
+  const t = useI18n((s) => s.t);
   const name = useWorkspace((s) => s.name);
   const workspaces = useWorkspace((s) => s.workspaces);
   const tree = useWorkspace((s) => s.tree);
@@ -158,7 +164,7 @@ export function Sidebar() {
         <button
           type="button"
           onClick={(e) => openWorkspaceSwitcher(e, workspaces, root)}
-          title="Switch workspace"
+          title={t.sidebar.workspace.switchTooltip}
           className="flex min-w-0 items-center gap-1 rounded-control px-1 py-0.5 text-subtle transition-colors hover:bg-surface-2 hover:text-fg"
         >
           <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider">
@@ -172,7 +178,7 @@ export function Sidebar() {
             type="button"
             onClick={() => void createFolder()}
             className="flex size-5 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-            title="New folder"
+            title={t.sidebar.tree.newFolderTooltip}
           >
             <FolderPlusIcon />
           </button>
@@ -180,7 +186,7 @@ export function Sidebar() {
             type="button"
             onClick={() => void createRequest()}
             className="flex size-5 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-            title="New request  ⌘N"
+            title={t.sidebar.tree.newRequestTooltip}
           >
             <PlusIcon size={12} aria-hidden />
           </button>
@@ -223,11 +229,15 @@ export function Sidebar() {
             onContextMenu={(e) => {
               focusTreePath(null);
               openContextMenu(e, [
-                { label: 'New request', hint: '⌘N', run: () => void createRequest() },
-                { label: 'New folder', run: () => void createFolder() },
+                {
+                  label: t.sidebar.contextMenu.newRequest,
+                  hint: '⌘N',
+                  run: () => void createRequest(),
+                },
+                { label: t.sidebar.contextMenu.newFolder, run: () => void createFolder() },
                 'separator',
                 {
-                  label: 'Paste',
+                  label: t.sidebar.contextMenu.paste,
                   hint: '⌘V',
                   disabled: !requestsCanPaste(),
                   run: () => void pasteIntoSidebar(),
@@ -238,9 +248,10 @@ export function Sidebar() {
           >
             {tree.length === 0 ? (
               <p className="px-2 py-6 text-center text-xs text-subtle">
-                No requests yet.
+                {t.sidebar.tree.emptyRequests}
                 <br />
-                Press <span className="text-muted">⌘N</span> to create one.
+                {t.sidebar.tree.emptyRequestsBefore} <span className="text-muted">⌘N</span>{' '}
+                {t.sidebar.tree.emptyRequestsAfter}
               </p>
             ) : (
               tree.map((node) => <TreeRow key={node.path} node={node} depth={0} />)
@@ -254,6 +265,7 @@ export function Sidebar() {
 }
 
 function RoutinesSection() {
+  const t = useI18n((s) => s.t);
   const tree = useRoutines((s) => s.tree);
   const root = useWorkspace((s) => s.root);
   const routinesRoot = useWorkspace((s) => (s.root ? `${s.root}/routines` : null));
@@ -270,14 +282,14 @@ function RoutinesSection() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between px-3 py-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-          Routines
+          {t.sidebar.tree.routines}
         </span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => void createFolder()}
             className="flex size-5 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-            title="New routine folder"
+            title={t.sidebar.tree.newRoutineFolderTooltip}
           >
             <FolderPlusIcon />
           </button>
@@ -285,7 +297,7 @@ function RoutinesSection() {
             type="button"
             onClick={() => void create()}
             className="flex size-5 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-            title="New routine"
+            title={t.sidebar.tree.newRoutineTooltip}
           >
             <PlusIcon size={12} aria-hidden />
           </button>
@@ -314,11 +326,11 @@ function RoutinesSection() {
         onContextMenu={(e) => {
           focusRoutinePath(null);
           openContextMenu(e, [
-            { label: 'New routine', run: () => void create() },
-            { label: 'New folder', run: () => void createFolder() },
+            { label: t.sidebar.contextMenu.newRoutine, run: () => void create() },
+            { label: t.sidebar.contextMenu.newFolder, run: () => void createFolder() },
             'separator',
             {
-              label: 'Paste',
+              label: t.sidebar.contextMenu.paste,
               hint: '⌘V',
               disabled: !routinesCanPaste(),
               run: () => void pasteIntoRoutines(),
@@ -328,7 +340,9 @@ function RoutinesSection() {
         }}
       >
         {tree.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-subtle">No routines yet.</p>
+          <p className="px-2 py-6 text-center text-xs text-subtle">
+            {t.sidebar.tree.emptyRoutines}
+          </p>
         ) : (
           tree.map((node) => <RoutineTreeRow key={node.path} node={node} depth={0} />)
         )}
@@ -338,6 +352,7 @@ function RoutinesSection() {
 }
 
 function RoutineTreeRow({ node, depth }: { node: RoutineNode; depth: number }) {
+  const t = useI18n((s) => s.t);
   const isSelected = useRoutines((s) => s.selectedPaths.includes(node.path));
   const isOpenRoutine = useRoutines((s) => s.openPath === node.path);
   const renamingPath = useRoutines((s) => s.renamingPath);
@@ -443,13 +458,13 @@ function RoutineTreeRow({ node, depth }: { node: RoutineNode; depth: number }) {
     if (targets.length > 1) {
       openContextMenu(e, [
         {
-          label: `Duplicate ${targets.length} items`,
+          label: t.sidebar.contextMenu.duplicateItems(targets.length),
           hint: '⌘D',
           run: () => void rs.duplicate(targets),
         },
         'separator',
         {
-          label: `Delete ${targets.length} items`,
+          label: t.sidebar.contextMenu.deleteItems(targets.length),
           hint: '⌘⌫',
           danger: true,
           run: () => void rs.remove(targets),
@@ -459,10 +474,11 @@ function RoutineTreeRow({ node, depth }: { node: RoutineNode; depth: number }) {
     }
     focusRoutinePath(node.path);
     const shared: MenuEntry[] = [
-      { label: 'Rename', hint: '↵', run: () => beginRename(node.path) },
-      { label: 'Copy', hint: '⌘C', run: () => void copySelectedRoutine() },
+      { label: t.common.rename, hint: '↵', run: () => beginRename(node.path) },
+      { label: t.common.copy, hint: '⌘C', run: () => void copySelectedRoutine() },
       {
-        label: node.kind === 'folder' ? 'Paste inside' : 'Paste',
+        label:
+          node.kind === 'folder' ? t.sidebar.contextMenu.pasteInside : t.sidebar.contextMenu.paste,
         hint: '⌘V',
         disabled: !routinesCanPaste(),
         run: () => void pasteIntoRoutines(),
@@ -470,23 +486,23 @@ function RoutineTreeRow({ node, depth }: { node: RoutineNode; depth: number }) {
       'separator',
       ...fileEntries(node.path, node.kind !== 'folder'),
       'separator',
-      { label: 'Delete', hint: '⌘⌫', danger: true, run: () => void rs.remove(node.path) },
+      { label: t.common.delete, hint: '⌘⌫', danger: true, run: () => void rs.remove(node.path) },
     ];
     openContextMenu(
       e,
       node.kind === 'folder'
         ? [
-            { label: 'New routine', run: () => void rs.create(node.path) },
-            { label: 'New folder', run: () => void rs.createFolder(node.path) },
+            { label: t.sidebar.contextMenu.newRoutine, run: () => void rs.create(node.path) },
+            { label: t.sidebar.contextMenu.newFolder, run: () => void rs.createFolder(node.path) },
             'separator',
             ...shared,
           ]
         : [
-            { label: 'Open', run: () => void open(node.path) },
-            { label: 'Settings…', run: () => void openSettings(node.path) },
-            { label: 'Duplicate', hint: '⌘D', run: () => void rs.duplicate(node.path) },
+            { label: t.common.open, run: () => void open(node.path) },
+            { label: t.sidebar.contextMenu.settings, run: () => void openSettings(node.path) },
+            { label: t.common.duplicate, hint: '⌘D', run: () => void rs.duplicate(node.path) },
             {
-              label: 'Export as code…',
+              label: t.sidebar.contextMenu.exportAsCode,
               run: () => useExportCode.getState().openDialog({ kind: 'routine', path: node.path }),
             },
             'separator',
@@ -614,7 +630,7 @@ function RoutineTreeRow({ node, depth }: { node: RoutineNode; depth: number }) {
       </button>
       <button
         type="button"
-        title="Routine settings"
+        title={t.sidebar.tree.routineSettingsTooltip}
         onClick={() => void openSettings(node.path)}
         className="absolute right-1 top-1/2 hidden size-5 -translate-y-1/2 items-center justify-center rounded-control text-subtle hover:bg-surface-3 hover:text-fg group-hover:flex"
       >
@@ -629,6 +645,7 @@ function FlowIcon() {
 }
 
 function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
+  const t = useI18n((s) => s.t);
   const namingVerb = useAutoName((s) => (s.path === node.path ? s.verb : null));
   const isSelected = useWorkspace((s) => s.selectedPaths.includes(node.path));
   const renamingPath = useWorkspace((s) => s.renamingPath);
@@ -732,13 +749,13 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
     if (targets.length > 1) {
       openContextMenu(e, [
         {
-          label: `Duplicate ${targets.length} items`,
+          label: t.sidebar.contextMenu.duplicateItems(targets.length),
           hint: '⌘D',
           run: () => void ws.duplicate(targets),
         },
         'separator',
         {
-          label: `Delete ${targets.length} items`,
+          label: t.sidebar.contextMenu.deleteItems(targets.length),
           hint: '⌘⌫',
           danger: true,
           run: () => void ws.remove(targets),
@@ -748,10 +765,11 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
     }
     focusTreePath(node.path);
     const shared: MenuEntry[] = [
-      { label: 'Rename', hint: '↵', run: () => beginRename(node.path) },
-      { label: 'Copy', hint: '⌘C', run: () => void copySelectedNode() },
+      { label: t.common.rename, hint: '↵', run: () => beginRename(node.path) },
+      { label: t.common.copy, hint: '⌘C', run: () => void copySelectedNode() },
       {
-        label: node.kind === 'folder' ? 'Paste inside' : 'Paste',
+        label:
+          node.kind === 'folder' ? t.sidebar.contextMenu.pasteInside : t.sidebar.contextMenu.paste,
         hint: '⌘V',
         disabled: !requestsCanPaste(),
         run: () => void pasteIntoSidebar(),
@@ -759,21 +777,24 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
       'separator',
       ...fileEntries(node.path, node.kind !== 'folder'),
       'separator',
-      { label: 'Delete', hint: '⌘⌫', danger: true, run: () => void ws.remove(node.path) },
+      { label: t.common.delete, hint: '⌘⌫', danger: true, run: () => void ws.remove(node.path) },
     ];
     openContextMenu(
       e,
       node.kind === 'folder'
         ? [
-            { label: 'New request', run: () => void ws.createRequest(node.path) },
-            { label: 'New folder', run: () => void ws.createFolder(node.path) },
+            {
+              label: t.sidebar.contextMenu.newRequest,
+              run: () => void ws.createRequest(node.path),
+            },
+            { label: t.sidebar.contextMenu.newFolder, run: () => void ws.createFolder(node.path) },
             'separator',
             ...shared,
           ]
         : [
-            { label: 'Duplicate', hint: '⌘D', run: () => void ws.duplicate(node.path) },
+            { label: t.common.duplicate, hint: '⌘D', run: () => void ws.duplicate(node.path) },
             {
-              label: 'Export as code…',
+              label: t.sidebar.contextMenu.exportAsCode,
               run: () => useExportCode.getState().openDialog({ kind: 'request', path: node.path }),
             },
             'separator',

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { pickVerb, urlComplete } from '@/features/requests/autoName';
+import { urlComplete } from '@/features/requests/autoName';
+import { tr } from '@/i18n';
 import type { Step } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useRoutines } from '@/stores/routines';
@@ -31,7 +32,13 @@ interface NodeNamingState {
   verb: string;
 }
 
-export const useNodeNaming = create<NodeNamingState>(() => ({ stepId: null, verb: 'Naming' }));
+export const useNodeNaming = create<NodeNamingState>(() => ({ stepId: null, verb: '' }));
+
+/** A working verb at random, in the active language. */
+function pickNamingVerb(): string {
+  const verbs = tr().routines.canvas.namingVerbs;
+  return verbs[Math.floor(Math.random() * verbs.length)];
+}
 
 /** One shot per (step, content): a failed suggestion stays quiet. */
 const attempted = new Set<string>();
@@ -93,7 +100,7 @@ async function nameWithModel(stepId: string, kind: 'request' | 'condition', cont
   if (attempted.has(key)) return;
   attempted.add(key);
 
-  useNodeNaming.setState({ stepId, verb: pickVerb() });
+  useNodeNaming.setState({ stepId, verb: pickNamingVerb() });
   try {
     const existing = existingStepNames(useRoutines.getState().openRoutine?.steps ?? []);
     const name = unwrap(await commands.aiSuggestName(kind, context, existing));

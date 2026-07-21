@@ -181,6 +181,26 @@ accelerator would double-fire against the keydown on WKWebView. Use
 predefined items (`SubmenuBuilder::copy()/quit()/fullscreen()/…`) for
 OS-standard actions so text fields and AppKit behave correctly.
 
+### 13. Localization
+
+`src/i18n` — typed dictionaries; English (`en/`) is the source of truth and
+French (`fr/`) must match it key for key: every fr area module is annotated
+with its `Messages` slice, so a missing, extra, or mis-typed key is a `tsc`
+error. **All user-facing copy goes through the dictionary** — components
+subscribe with `const t = useI18n((s) => s.t)`; code outside React calls
+`tr()` at use time (never captured at module scope). Dynamic strings are
+template functions with typed params; plurals are functions of the count; a
+memo that computes labels lists `t` in its deps. The locale is canonical in
+config.json `language` (machine-local, like network settings):
+`set_app_language` persists it and rebuilds the native menu, whose labels
+live en/fr side by side in `menu.rs` (including the GUIDE_MENU mirror), and
+`main.tsx` resolves the locale before first paint. Deliberately English for
+now: guide content (`features/guides/content.tsx`), the docs site,
+`llms.txt`, and Rust-provided strings (undo labels, engine errors). New UI
+copy means adding the key to the en area module *and* its fr twin in the same
+change; new languages mean a new `Locale` tag, dictionary directory, and
+`menu.rs` column.
+
 ## Documentation surfaces
 
 A user-visible feature isn't done until its documentation is. Four surfaces,

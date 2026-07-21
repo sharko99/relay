@@ -1,6 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useState } from 'react';
 import { WarningCircleIcon, XIcon } from '@/design-system/icons';
+import { tr, useI18n } from '@/i18n';
 import type { ClientCert, ProxyInput, SecretUpdate } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useToast } from '@/stores/toast';
@@ -14,10 +15,14 @@ import { Field, Section, settingsInput, TabBody } from './settingsChrome';
 // server. These never enter the shareable workspace YAML — cert paths are
 // absolute and the proxy password lives in the OS keychain (write-only here).
 
-const CERT_FILTERS = [{ name: 'PEM certificate', extensions: ['pem', 'crt', 'cer', 'key'] }];
-
 async function pickPem(): Promise<string | null> {
-  const picked = await open({ multiple: false, directory: false, filters: CERT_FILTERS });
+  const picked = await open({
+    multiple: false,
+    directory: false,
+    filters: [
+      { name: tr().preferences.network.pemFilter, extensions: ['pem', 'crt', 'cer', 'key'] },
+    ],
+  });
   return typeof picked === 'string' ? picked : null;
 }
 
@@ -28,6 +33,7 @@ function fileName(path: string): string {
 const toast = (message: string) => useToast.getState().show({ message });
 
 export function NetworkTab() {
+  const t = useI18n((s) => s.t);
   const root = useWorkspace((s) => s.root);
 
   const [proxyEnabled, setProxyEnabled] = useState(false);
@@ -81,7 +87,7 @@ export function NetworkTab() {
   const saveProxy = async () => {
     if (!root) return;
     if (!url.trim()) {
-      toast('Proxy URL required');
+      toast(t.preferences.network.proxyUrlRequired);
       return;
     }
     const proxy: ProxyInput = {
@@ -96,7 +102,7 @@ export function NetworkTab() {
         : { type: 'keep' };
     try {
       unwrap(await commands.saveNetworkProxy(root, proxy, secret));
-      toast('Proxy saved');
+      toast(t.preferences.network.proxySaved);
       await load();
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e));
@@ -178,7 +184,7 @@ export function NetworkTab() {
   return (
     <TabBody>
       <Section
-        title="Proxy"
+        title={t.preferences.network.proxy}
         action={
           <EnabledToggle
             checked={proxyEnabled}
@@ -191,7 +197,7 @@ export function NetworkTab() {
       >
         {proxyEnabled && (
           <div className="space-y-2">
-            <Field label="URL">
+            <Field label={t.preferences.network.url}>
               <input
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
@@ -199,7 +205,7 @@ export function NetworkTab() {
                 className={settingsInput}
               />
             </Field>
-            <Field label="Bypass">
+            <Field label={t.preferences.network.bypass}>
               <input
                 value={noProxy}
                 onChange={(e) => setNoProxy(e.target.value)}
@@ -207,15 +213,15 @@ export function NetworkTab() {
                 className={settingsInput}
               />
             </Field>
-            <Field label="Username">
+            <Field label={t.preferences.network.username}>
               <input
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="optional"
+                placeholder={t.preferences.network.optional}
                 className={settingsInput}
               />
             </Field>
-            <Field label="Password">
+            <Field label={t.preferences.network.password}>
               <div className="flex flex-1 items-center gap-2">
                 <input
                   type="password"
@@ -223,7 +229,11 @@ export function NetworkTab() {
                   disabled={clearPassword}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={
-                    clearPassword ? 'Will be removed' : hasPassword ? '•••••• stored' : 'optional'
+                    clearPassword
+                      ? t.preferences.network.passwordWillClear
+                      : hasPassword
+                        ? t.preferences.network.passwordStored
+                        : t.preferences.network.optional
                   }
                   className={settingsInput}
                 />
@@ -233,7 +243,7 @@ export function NetworkTab() {
                     onClick={() => setClearPassword((v) => !v)}
                     className="shrink-0 text-[11px] text-muted hover:text-status-server-error"
                   >
-                    {clearPassword ? 'Keep' : 'Clear'}
+                    {clearPassword ? t.preferences.network.keep : t.preferences.network.clear}
                   </button>
                 )}
               </div>
@@ -244,7 +254,7 @@ export function NetworkTab() {
                 onClick={() => void saveProxy()}
                 className="rounded-control bg-accent px-3 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
               >
-                Save proxy
+                {t.preferences.network.saveProxy}
               </button>
             </div>
           </div>
@@ -252,8 +262,8 @@ export function NetworkTab() {
       </Section>
 
       <Section
-        title="Custom DNS"
-        description="Resolve direct requests through a chosen server. A proxy does its own DNS."
+        title={t.preferences.network.customDns}
+        description={t.preferences.network.customDnsDescription}
         action={<EnabledToggle checked={dnsEnabled} onChange={toggleDns} />}
       >
         {dnsEnabled && (
@@ -262,7 +272,7 @@ export function NetworkTab() {
             {dns.trim() !== '' && !isIpAddress(dns) && (
               <div className="flex items-center gap-1.5 text-[11px] text-status-client-error">
                 <WarningCircleIcon className="size-3.5 shrink-0" />
-                <span>Not a valid IP address</span>
+                <span>{t.preferences.network.invalidIp}</span>
               </div>
             )}
           </div>
@@ -270,8 +280,8 @@ export function NetworkTab() {
       </Section>
 
       <Section
-        title="Client certificates"
-        description="Present a certificate to hosts that require mutual TLS."
+        title={t.preferences.network.clientCerts}
+        description={t.preferences.network.clientCertsDescription}
         action={<AddButton onClick={() => void addCert()} />}
       >
         <div className="space-y-1.5">
@@ -296,7 +306,7 @@ export function NetworkTab() {
             </div>
           ))}
           <p className="pt-1 text-[11px] text-subtle">
-            PEM with an unencrypted private key. Convert a .p12:{' '}
+            {t.preferences.network.pemHint}{' '}
             <code className="font-mono text-muted">
               openssl pkcs12 -in cert.p12 -out cert.pem -nodes
             </code>
@@ -305,8 +315,8 @@ export function NetworkTab() {
       </Section>
 
       <Section
-        title="Trusted CA certificates"
-        description="Trust a private root, e.g. a corporate TLS-inspecting proxy."
+        title={t.preferences.network.trustedCa}
+        description={t.preferences.network.trustedCaDescription}
         action={<AddButton onClick={() => void addCa()} />}
       >
         {caCerts.length > 0 && (
@@ -336,32 +346,35 @@ function EnabledToggle({
   checked: boolean;
   onChange: (on: boolean) => void;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     <label className="flex items-center gap-1.5 text-xs text-muted">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      Enabled
+      {t.common.enabled}
     </label>
   );
 }
 
 function AddButton({ onClick }: { onClick: () => void }) {
+  const t = useI18n((s) => s.t);
   return (
     <button
       type="button"
       onClick={onClick}
       className="rounded-control px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg"
     >
-      Add
+      {t.common.add}
     </button>
   );
 }
 
 function RemoveButton({ onClick }: { onClick: () => void }) {
+  const t = useI18n((s) => s.t);
   return (
     <button
       type="button"
       onClick={onClick}
-      title="Remove"
+      title={t.common.remove}
       className="shrink-0 text-muted hover:text-status-server-error"
     >
       <XIcon className="size-3.5" />

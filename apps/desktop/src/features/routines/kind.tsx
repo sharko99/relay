@@ -10,16 +10,18 @@ import {
 } from '@/design-system/icons';
 import type { Step } from '@/ipc';
 
-/** Display metadata per step kind — shared by the canvas and find/replace. */
-export const KIND_META: Record<Step['kind'], { label: string; color: string }> = {
-  request: { label: 'Request', color: 'var(--accent)' },
-  subroutine: { label: 'Routine', color: 'var(--method-patch)' },
-  extract: { label: 'Extract', color: 'var(--method-get)' },
-  delay: { label: 'Wait', color: 'var(--method-post)' },
-  select: { label: 'Select', color: 'var(--method-put)' },
-  prompt: { label: 'Ask', color: 'var(--method-delete)' },
-  condition: { label: 'If', color: 'var(--method-patch)' },
-  assert: { label: 'Assert', color: 'var(--status-success)' },
+/** Display metadata per step kind — shared by the canvas and find/replace.
+ *  Display names live in the dictionary (`routines.steps`), read via
+ *  `useI18n((s) => s.t)` in components. */
+export const KIND_META: Record<Step['kind'], { color: string }> = {
+  request: { color: 'var(--accent)' },
+  subroutine: { color: 'var(--method-patch)' },
+  extract: { color: 'var(--method-get)' },
+  delay: { color: 'var(--method-post)' },
+  select: { color: 'var(--method-put)' },
+  prompt: { color: 'var(--method-delete)' },
+  condition: { color: 'var(--method-patch)' },
+  assert: { color: 'var(--status-success)' },
 };
 
 export function KindIcon({ kind }: { kind: Step['kind'] }) {

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import type { HttpResponse, RequestNode, Routine, RoutineNode, RunReport, TreeNode } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useRoutines } from '@/stores/routines';
@@ -47,7 +48,7 @@ function vaultKeyMeta(): VaultKeyMeta[] {
 
 export async function gatherRoutineSource(path: string): Promise<RoutineSource> {
   const root = useWorkspace.getState().root;
-  if (!root) throw new Error('No workspace open');
+  if (!root) throw new Error(tr().exportCode.dialog.noWorkspace);
   const routine = unwrap(await commands.readRoutine(path));
 
   const byId = routinePaths(useRoutines.getState().tree);
@@ -106,7 +107,7 @@ const HISTORY_SAMPLES = 3;
 
 export async function gatherRequestSource(path: string): Promise<RequestSource> {
   const root = useWorkspace.getState().root;
-  if (!root) throw new Error('No workspace open');
+  if (!root) throw new Error(tr().exportCode.dialog.noWorkspace);
   const node = unwrap(await commands.readRequest(path));
 
   const summaries = unwrap(await commands.listHistory(root, node.id, 10));

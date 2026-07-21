@@ -54,9 +54,14 @@ async function simulateRun(args: {
 // biome-ignore lint/suspicious/noExplicitAny: untyped IPC boundary
 type Handler = (args: any) => unknown | Promise<unknown>;
 
+// `?locale=fr` renders the harness in French (persisted choice mock).
+const LOCALE = new URLSearchParams(window.location.search).get('locale') ?? 'en';
+
 const handlers: Record<string, Handler> = {
   // shell / app
   app_info: () => demo.APP_INFO,
+  app_language: () => LOCALE,
+  set_app_language: () => null,
   ai_available: () => true,
   ai_suggest_name: () => null,
   claude_available: () => true,

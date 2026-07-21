@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { en } from '@/i18n/en';
 import { urlHint } from '../urlValidation';
 
 describe('urlHint', () => {
@@ -13,8 +14,8 @@ describe('urlHint', () => {
   });
 
   it('flags a space that breaks parsing (e.g. a method pasted in)', () => {
-    expect(urlHint('GET https://certauth.cryptomix.com/json/')).toBe("URLs can't contain spaces");
-    expect(urlHint('https ://api.example.com')).toBe("URLs can't contain spaces");
+    expect(urlHint('GET https://certauth.cryptomix.com/json/')).toBe(en.requests.bar.hintSpaces);
+    expect(urlHint('https ://api.example.com')).toBe(en.requests.bar.hintSpaces);
   });
 
   it('tolerates a space the URL parser can encode (path/query)', () => {
@@ -23,11 +24,11 @@ describe('urlHint', () => {
   });
 
   it('flags a missing scheme', () => {
-    expect(urlHint('api.example.com/v1')).toBe('Add a scheme, e.g. https://');
-    expect(urlHint('example.com')).toBe('Add a scheme, e.g. https://');
+    expect(urlHint('api.example.com/v1')).toBe(en.requests.bar.hintScheme);
+    expect(urlHint('example.com')).toBe(en.requests.bar.hintScheme);
   });
 
   it('flags an otherwise unparseable URL', () => {
-    expect(urlHint('https://')).toBe('Not a valid URL');
+    expect(urlHint('https://')).toBe(en.requests.bar.hintInvalid);
   });
 });

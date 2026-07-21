@@ -170,6 +170,28 @@ pub fn app_info() -> AppInfo {
     }
 }
 
+/// The persisted UI language tag, if the user (or first-run detection) has
+/// chosen one. The frontend falls back to the system locale when None.
+#[tauri::command]
+#[specta::specta]
+pub fn app_language() -> Option<String> {
+    crate::storage::config::load().language
+}
+
+/// Persist the UI language and rebuild the native menu to match. The tag is
+/// normalized through [`crate::menu::Locale`], so junk input folds to "en".
+#[tauri::command]
+#[specta::specta]
+pub fn set_app_language(app: tauri::AppHandle, language: String) -> AppResult<()> {
+    let locale = crate::menu::Locale::from_tag(&language);
+    let mut config = crate::storage::config::load();
+    config.language = Some(locale.tag().to_string());
+    crate::storage::config::save(&config)?;
+    let menu = crate::menu::build(&app, locale).map_err(|e| AppError::Io(e.to_string()))?;
+    app.set_menu(menu).map_err(|e| AppError::Io(e.to_string()))?;
+    Ok(())
+}
+
 /// Cancel handles for in-flight sends, keyed by request id — sends from
 /// different requests run concurrently and stop independently. The token
 /// keeps a finished send from sweeping away a successor under the same id.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { OverlayModal } from '@/design-system/OverlayModal';
+import { useI18n } from '@/i18n';
 import { useGuides } from '@/stores/guides';
 import { guideById } from './content';
 import { GuideHero } from './GuideHero';
@@ -12,6 +13,7 @@ import { GuideHero } from './GuideHero';
 // first and never cancels a running routine underneath.
 
 export function GuideModal() {
+  const t = useI18n((s) => s.t);
   const activeId = useGuides((s) => s.activeId);
   const dismiss = useGuides((s) => s.dismiss);
   const [page, setPage] = useState(0);
@@ -86,7 +88,7 @@ export function GuideModal() {
               <button
                 key={p.title}
                 type="button"
-                aria-label={`Page ${i + 1}`}
+                aria-label={t.guides.page(i + 1)}
                 onClick={() => setPage(i)}
                 className={cn(
                   'size-1.5 rounded-pill transition-colors',
@@ -103,7 +105,7 @@ export function GuideModal() {
               onClick={() => go(-1)}
               className="rounded-control border border-border px-3 py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-fg"
             >
-              Back
+              {t.common.back}
             </button>
           )}
           <button
@@ -111,7 +113,7 @@ export function GuideModal() {
             onClick={() => (last ? dismiss() : go(1))}
             className="rounded-control bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:opacity-90"
           >
-            {last ? 'Done' : 'Next'}
+            {last ? t.common.done : t.common.next}
           </button>
         </div>
       </div>

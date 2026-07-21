@@ -1,5 +1,6 @@
 import { buildClientSchema, type GraphQLSchema, type IntrospectionQuery } from 'graphql';
 import { create } from 'zustand';
+import { tr } from '@/i18n';
 import type { HttpRequest } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { activeEnv } from './vaults';
@@ -38,7 +39,7 @@ export const useGraphqlSchema = create<GraphqlState>((set, get) => ({
     try {
       const raw = unwrap(await commands.introspectGraphql(request, activeEnv()));
       const parsed = JSON.parse(raw) as { data?: IntrospectionQuery; errors?: unknown };
-      if (!parsed.data) throw new Error('endpoint did not return a schema');
+      if (!parsed.data) throw new Error(tr().requests.graphql.noSchemaReturned);
       const schema = buildClientSchema(parsed.data);
       set((s) => ({ byUrl: { ...s.byUrl, [url]: { status: 'loaded', schema, error: null } } }));
     } catch (e) {

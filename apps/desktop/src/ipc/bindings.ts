@@ -10,6 +10,25 @@ export const commands = {
 async appInfo() : Promise<AppInfo> {
     return await TAURI_INVOKE("app_info");
 },
+/**
+ * The persisted UI language tag, if the user (or first-run detection) has
+ * chosen one. The frontend falls back to the system locale when None.
+ */
+async appLanguage() : Promise<string | null> {
+    return await TAURI_INVOKE("app_language");
+},
+/**
+ * Persist the UI language and rebuild the native menu to match. The tag is
+ * normalized through [`crate::menu::Locale`], so junk input folds to "en".
+ */
+async setAppLanguage(language: string) : Promise<Result<null, AppError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_app_language", { language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async sendRequest(sendId: string, request: HttpRequest, env: EnvRef | null) : Promise<Result<HttpResponse, AppError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("send_request", { sendId, request, env }) };

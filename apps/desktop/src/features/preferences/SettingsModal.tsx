@@ -9,6 +9,7 @@ import {
   XIcon,
 } from '@/design-system/icons';
 import { OverlayModal } from '@/design-system/OverlayModal';
+import { useI18n } from '@/i18n';
 import { commands } from '@/ipc';
 import { type SettingsTab, useUI } from '@/stores/ui';
 import { GeneralTab } from './GeneralTab';
@@ -16,14 +17,15 @@ import { HelpTab } from './HelpTab';
 import { NetworkTab } from './NetworkTab';
 import { ShortcutsTab } from './ShortcutsTab';
 
-const TABS: { id: SettingsTab; label: string; Icon: ComponentType<{ className?: string }> }[] = [
-  { id: 'general', label: 'General', Icon: GearIcon },
-  { id: 'network', label: 'Network', Icon: GlobeIcon },
-  { id: 'shortcuts', label: 'Shortcuts', Icon: KeyboardIcon },
-  { id: 'help', label: 'Help', Icon: QuestionCircleIcon },
+const TABS: { id: SettingsTab; Icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'general', Icon: GearIcon },
+  { id: 'network', Icon: GlobeIcon },
+  { id: 'shortcuts', Icon: KeyboardIcon },
+  { id: 'help', Icon: QuestionCircleIcon },
 ];
 
 export function SettingsModal() {
+  const t = useI18n((s) => s.t);
   const tab = useUI((s) => s.settingsTab);
   const openSettings = useUI((s) => s.openSettings);
   const closeSettings = useUI((s) => s.closeSettings);
@@ -34,7 +36,6 @@ export function SettingsModal() {
   }, []);
 
   if (!tab) return null;
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0];
 
   return (
     <OverlayModal
@@ -46,22 +47,22 @@ export function SettingsModal() {
       <div className="flex w-48 shrink-0 flex-col border-r border-border bg-surface-2">
         <div className="px-3 pb-2 pt-3">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-            Settings
+            {t.preferences.modal.settings}
           </span>
         </div>
         <nav className="flex-1 space-y-0.5 px-1.5">
-          {TABS.map((t) => (
+          {TABS.map((entry) => (
             <button
-              key={t.id}
+              key={entry.id}
               type="button"
-              onClick={() => openSettings(t.id)}
+              onClick={() => openSettings(entry.id)}
               className={cn(
                 'flex w-full items-center gap-2.5 rounded-control px-2 py-1.5 text-left text-[13px]',
-                t.id === tab ? 'bg-surface text-fg shadow-pane' : 'text-muted hover:text-fg',
+                entry.id === tab ? 'bg-surface text-fg shadow-pane' : 'text-muted hover:text-fg',
               )}
             >
-              <t.Icon className="size-4 shrink-0" />
-              {t.label}
+              <entry.Icon className="size-4 shrink-0" />
+              {t.preferences.modal.tabs[entry.id]}
             </button>
           ))}
         </nav>
@@ -71,7 +72,7 @@ export function SettingsModal() {
       {/* Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center border-b border-border px-5 py-3">
-          <span className="text-sm font-semibold text-fg">{active.label}</span>
+          <span className="text-sm font-semibold text-fg">{t.preferences.modal.tabs[tab]}</span>
           <button
             type="button"
             onClick={closeSettings}

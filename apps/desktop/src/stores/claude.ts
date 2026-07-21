@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { tr } from '@/i18n';
 import { commands, unwrap } from '@/ipc';
 import { useToast } from './toast';
 import { useWorkspace } from './workspace';
@@ -39,6 +40,6 @@ export async function openClaudeCode(terminalId: string): Promise<void> {
   try {
     unwrap(await commands.openInClaudeCode(terminalId, root));
   } catch {
-    useToast.getState().show({ message: 'Could not open Claude Code' }, { durationMs: 3000 });
+    useToast.getState().show({ message: tr().sidebar.claude.openFailed }, { durationMs: 3000 });
   }
 }

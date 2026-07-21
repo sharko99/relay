@@ -5,6 +5,8 @@
 // field, or a URL still carrying unresolved {{references}} that only become
 // concrete at send time ({{base}}/path, {{login.body.id}}).
 
+import { tr } from '@/i18n';
+
 /**
  * Returns a short hint when `url` is unambiguously malformed, or `null` when it
  * is fine or can't be judged yet.
@@ -18,8 +20,8 @@ export function urlHint(url: string): string | null {
     new URL(value);
     return null;
   } catch {
-    if (/\s/.test(value)) return "URLs can't contain spaces";
-    if (!value.includes('://')) return 'Add a scheme, e.g. https://';
-    return 'Not a valid URL';
+    if (/\s/.test(value)) return tr().requests.bar.hintSpaces;
+    if (!value.includes('://')) return tr().requests.bar.hintScheme;
+    return tr().requests.bar.hintInvalid;
   }
 }

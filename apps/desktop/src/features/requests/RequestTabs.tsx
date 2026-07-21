@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { CheckIcon, LockSimpleIcon } from '@/design-system/icons';
 import { VarInput } from '@/design-system/VarInput';
+import { tr, useI18n } from '@/i18n';
 import type { HttpRequest, RequestAuth, RequestOptions } from '@/ipc';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueEditor } from './KeyValueEditor';
@@ -21,6 +22,7 @@ export function RequestTabs({
   extraVars?: string[];
   onChange: (request: HttpRequest) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [tab, setTab] = useState<Tab>('params');
 
   const paramCount = request.query.filter((q) => q.name).length;
@@ -38,23 +40,23 @@ export function RequestTabs({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-2">
         <TabButton active={tab === 'params'} onClick={() => setTab('params')} count={paramCount}>
-          Params
+          {t.requests.tabs.params}
         </TabButton>
         <TabButton active={tab === 'headers'} onClick={() => setTab('headers')} count={headerCount}>
-          Headers
+          {t.requests.tabs.headers}
         </TabButton>
         <TabButton active={tab === 'body'} onClick={() => setTab('body')} dot={hasBody}>
-          Body
+          {t.requests.tabs.body}
         </TabButton>
         <TabButton
           active={tab === 'auth'}
           onClick={() => setTab('auth')}
           dot={(request.auth?.type ?? 'none') !== 'none'}
         >
-          Auth
+          {t.requests.tabs.auth}
         </TabButton>
         <TabButton active={tab === 'options'} onClick={() => setTab('options')} dot={tunedOptions}>
-          Options
+          {t.requests.tabs.options}
         </TabButton>
       </div>
 
@@ -83,7 +85,7 @@ export function RequestTabs({
             })()}
             <KeyValueEditor
               items={request.headers}
-              namePlaceholder="Header"
+              namePlaceholder={t.requests.tabs.headerPlaceholder}
               extraVars={extraVars}
               warnDuplicates
               onChange={(headers) => onChange({ ...request, headers })}
@@ -149,26 +151,27 @@ function OptionsEditor({
   request: HttpRequest;
   onChange: (request: HttpRequest) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const options = request.options;
   const patch = (next: Partial<RequestOptions>) =>
     onChange({ ...request, options: { ...options, ...next } });
 
   return (
     <div className="flex max-w-sm flex-col gap-1 px-3 py-3">
-      <OptionRow label="Timeout (ms)">
+      <OptionRow label={t.requests.options.timeout}>
         <NumberField
           value={options.timeoutMs}
-          placeholder="none"
+          placeholder={t.requests.options.nonePlaceholder}
           onChange={(timeoutMs) => patch({ timeoutMs })}
         />
       </OptionRow>
-      <OptionRow label="Follow redirects">
+      <OptionRow label={t.requests.options.followRedirects}>
         <Toggle
           value={options.followRedirects}
           onChange={(followRedirects) => patch({ followRedirects })}
         />
       </OptionRow>
-      <OptionRow label="Max redirects" dimmed={!options.followRedirects}>
+      <OptionRow label={t.requests.options.maxRedirects} dimmed={!options.followRedirects}>
         <NumberField
           value={options.maxRedirects}
           placeholder="10"
@@ -176,10 +179,10 @@ function OptionsEditor({
           onChange={(maxRedirects) => patch({ maxRedirects })}
         />
       </OptionRow>
-      <OptionRow label="Verify TLS">
+      <OptionRow label={t.requests.options.verifyTls}>
         <Toggle value={options.verifyTls} onChange={(verifyTls) => patch({ verifyTls })} />
       </OptionRow>
-      <OptionRow label="Cookies">
+      <OptionRow label={t.requests.options.cookies}>
         <Toggle
           value={options.useCookies ?? true}
           onChange={(useCookies) => patch({ useCookies })}
@@ -283,7 +286,7 @@ export function authHeaderNote(
       return auth.token ? { name: 'Authorization', value: `Bearer ${auth.token}` } : null;
     case 'basic':
       return auth.username || auth.password
-        ? { name: 'Authorization', value: `Basic (${auth.username || '…'} encoded at send)` }
+        ? { name: 'Authorization', value: tr().requests.auth.basicEncoded(auth.username || '…') }
         : null;
     case 'apiKey':
       return auth.in === 'header' && auth.key ? { name: auth.key, value: auth.value } : null;
@@ -303,25 +306,23 @@ export function authQueryNote(
 
 /** Read-only row shown in Headers/Params to reveal what auth adds at send. */
 function AuthNote({ note }: { note: { name: string; value: string } }) {
+  const t = useI18n((s) => s.t);
   return (
     <div
       className="mb-1 flex items-center gap-2 rounded-control border border-dashed border-border bg-surface-2/50 px-2 py-1.5 font-mono text-[11.5px]"
-      title="Added at send from the Auth tab"
+      title={t.requests.auth.noteTitle}
     >
       <LockSimpleIcon size={10} aria-hidden className="shrink-0 text-subtle" />
       <span className="shrink-0 text-fg">{note.name}</span>
       <span className="min-w-0 flex-1 truncate text-muted">{note.value}</span>
-      <span className="shrink-0 text-[10px] uppercase tracking-wider text-subtle">Auth</span>
+      <span className="shrink-0 text-[10px] uppercase tracking-wider text-subtle">
+        {t.requests.auth.noteBadge}
+      </span>
     </div>
   );
 }
 
-const AUTH_KINDS: [AuthKind, string][] = [
-  ['none', 'None'],
-  ['bearer', 'Bearer'],
-  ['basic', 'Basic'],
-  ['apiKey', 'API Key'],
-];
+const AUTH_KINDS: AuthKind[] = ['none', 'bearer', 'basic', 'apiKey'];
 
 /** A blank config for a kind, so switching preserves nothing stale. */
 function blankAuth(kind: AuthKind): RequestAuth {
@@ -346,8 +347,16 @@ function AuthEditor({
   extraVars?: string[];
   onChange: (request: HttpRequest) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const auth: RequestAuth = request.auth ?? { type: 'none' };
   const setAuth = (next: RequestAuth) => onChange({ ...request, auth: next });
+
+  const kindLabels: Record<AuthKind, string> = {
+    none: t.requests.auth.kindNone,
+    bearer: t.requests.auth.kindBearer,
+    basic: t.requests.auth.kindBasic,
+    apiKey: t.requests.auth.kindApiKey,
+  };
 
   const fieldClass =
     'w-full rounded-control border border-border bg-surface-2 px-3 py-2 font-mono text-[12.5px] text-fg placeholder:text-subtle focus-visible:border-accent';
@@ -355,7 +364,7 @@ function AuthEditor({
   return (
     <div className="flex flex-col gap-3 px-3 py-3">
       <div className="flex gap-1">
-        {AUTH_KINDS.map(([kind, label]) => (
+        {AUTH_KINDS.map((kind) => (
           <button
             key={kind}
             type="button"
@@ -367,7 +376,7 @@ function AuthEditor({
                 : 'text-muted hover:bg-surface-2 hover:text-fg',
             )}
           >
-            {label}
+            {kindLabels[kind]}
           </button>
         ))}
       </div>
@@ -376,7 +385,7 @@ function AuthEditor({
         <VarInput
           value={auth.token}
           spellCheck={false}
-          placeholder="Token or {{reference}}"
+          placeholder={t.requests.auth.tokenPlaceholder}
           allowExtract={false}
           extraSuggestions={extraVars}
           onChange={(token) => setAuth({ ...auth, token })}
@@ -390,7 +399,7 @@ function AuthEditor({
             <VarInput
               value={auth.username}
               spellCheck={false}
-              placeholder="Username"
+              placeholder={t.requests.auth.usernamePlaceholder}
               allowExtract={false}
               extraSuggestions={extraVars}
               onChange={(username) => setAuth({ ...auth, username })}
@@ -400,7 +409,7 @@ function AuthEditor({
             <VarInput
               value={auth.password}
               spellCheck={false}
-              placeholder="Password"
+              placeholder={t.requests.auth.passwordPlaceholder}
               allowExtract={false}
               extraSuggestions={extraVars}
               onChange={(password) => setAuth({ ...auth, password })}
@@ -417,7 +426,7 @@ function AuthEditor({
             <VarInput
               value={auth.key}
               spellCheck={false}
-              placeholder="Key (e.g. X-Api-Key)"
+              placeholder={t.requests.auth.keyPlaceholder}
               allowExtract={false}
               extraSuggestions={extraVars}
               onChange={(key) => setAuth({ ...auth, key })}
@@ -427,7 +436,7 @@ function AuthEditor({
             <VarInput
               value={auth.value}
               spellCheck={false}
-              placeholder="Value or {{reference}}"
+              placeholder={t.requests.auth.valuePlaceholder}
               allowExtract={false}
               extraSuggestions={extraVars}
               onChange={(value) => setAuth({ ...auth, value })}
@@ -442,13 +451,13 @@ function AuthEditor({
                 type="button"
                 onClick={() => setAuth({ ...auth, in: where })}
                 className={cn(
-                  'rounded-control px-2.5 py-1 text-[11px] capitalize transition-colors',
+                  'rounded-control px-2.5 py-1 text-[11px] transition-colors',
                   auth.in === where
                     ? 'bg-accent-soft text-accent'
                     : 'text-muted hover:bg-surface-2 hover:text-fg',
                 )}
               >
-                {where}
+                {where === 'header' ? t.requests.auth.inHeader : t.requests.auth.inQuery}
               </button>
             ))}
           </div>

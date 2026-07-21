@@ -4,6 +4,7 @@ import { openContextMenu } from '@/design-system/ContextMenu';
 import { cn } from '@/design-system/cn';
 import { FileIcon, FileMissingIcon, XIcon } from '@/design-system/icons';
 import { VarInput } from '@/design-system/VarInput';
+import { tr, useI18n } from '@/i18n';
 import { commands, type FileBodyInfo } from '@/ipc';
 import { useToast } from '@/stores/toast';
 
@@ -35,6 +36,7 @@ export function FileBody({
   extraVars?: string[];
   onChange: (value: FileValue) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [info, setInfo] = useState<FileBodyInfo | null>(null);
   const [dragging, setDragging] = useState(false);
   const statSeq = useRef(0);
@@ -62,7 +64,7 @@ export function FileBody({
   const attach = async (nextPath: string) => {
     const next = await commands.inspectBodyFile(nextPath);
     if (next.isDir) {
-      useToast.getState().show({ message: "Folders can't be sent." });
+      useToast.getState().show({ message: tr().requests.file.foldersNotSendable });
       return;
     }
     statSeq.current++;
@@ -101,7 +103,7 @@ export function FileBody({
         void (async () => {
           const paths = await commands.draggedFilePaths();
           if (paths.length === 0) {
-            useToast.getState().show({ message: "Couldn't read the dropped file." });
+            useToast.getState().show({ message: tr().requests.file.dropFailed });
             return;
           }
           await attach(paths[0]);
@@ -112,7 +114,7 @@ export function FileBody({
         <VarInput
           value={value.path}
           spellCheck={false}
-          placeholder="/path/to/file or {{reference}}"
+          placeholder={t.requests.file.pathPlaceholder}
           extraSuggestions={extraVars}
           onChange={(nextPath) => onChange({ ...value, path: nextPath })}
           className="min-w-0 flex-1"
@@ -123,7 +125,7 @@ export function FileBody({
           onClick={() => void choose()}
           className="shrink-0 rounded-control border border-border bg-surface-2 px-3 text-xs font-medium text-fg transition-colors hover:border-border-strong"
         >
-          Choose…
+          {t.requests.file.choose}
         </button>
       </div>
 
@@ -139,14 +141,14 @@ export function FileBody({
           )}
         >
           <FileIcon size={20} aria-hidden />
-          <span className="text-xs">Drop a file here, or click to choose</span>
+          <span className="text-xs">{t.requests.file.dropHint}</span>
         </button>
       ) : (
         <>
           {hasRefs && (
             <StateCard
               icon={<FileIcon size={16} aria-hidden className="shrink-0 text-muted" />}
-              title="Resolves at send"
+              title={t.requests.file.resolvesAtSend}
               dragging={dragging}
               onClear={clear}
             />
@@ -159,11 +161,13 @@ export function FileBody({
                 info.sizeBytes != null
                   ? `${formatBytes(info.sizeBytes)}${
                       info.modifiedMs != null
-                        ? ` · Modified ${new Date(info.modifiedMs).toLocaleDateString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}`
+                        ? ` · ${t.requests.file.modified(
+                            new Date(info.modifiedMs).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            }),
+                          )}`
                         : ''
                     }`
                   : undefined
@@ -182,7 +186,7 @@ export function FileBody({
                   className="shrink-0 text-status-client-error"
                 />
               }
-              title="This is a folder"
+              title={t.requests.file.isFolder}
               detail={info.fileName}
               dragging={dragging}
               onClear={clear}
@@ -197,7 +201,7 @@ export function FileBody({
                   className="shrink-0 text-status-client-error"
                 />
               }
-              title="File not found"
+              title={t.requests.file.notFound}
               detail={info.fileName}
               dragging={dragging}
               onClear={clear}
@@ -207,7 +211,7 @@ export function FileBody({
           <div className="flex shrink-0 items-center gap-2 pt-1">
             <label
               htmlFor={contentTypeId}
-              title="Sent as the Content-Type header"
+              title={t.requests.file.contentTypeTitle}
               className="text-xs text-muted"
             >
               Content-Type
@@ -216,7 +220,7 @@ export function FileBody({
               id={contentTypeId}
               value={value.contentType ?? ''}
               spellCheck={false}
-              placeholder="none"
+              placeholder={t.requests.file.nonePlaceholder}
               onChange={(e) =>
                 onChange({ ...value, contentType: e.target.value === '' ? null : e.target.value })
               }
@@ -245,15 +249,16 @@ function StateCard({
   onClear: () => void;
   onReveal?: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: context-menu surface; actions have buttons
     <div
       onContextMenu={(e) =>
         openContextMenu(e, [
           ...(onReveal
-            ? ([{ label: 'Reveal in Finder', run: onReveal }, 'separator'] as const)
+            ? ([{ label: t.requests.file.revealInFinder, run: onReveal }, 'separator'] as const)
             : []),
-          { label: 'Clear', run: onClear },
+          { label: t.requests.file.clear, run: onClear },
         ])
       }
       className={cn(
@@ -268,7 +273,7 @@ function StateCard({
       </div>
       <button
         type="button"
-        title="Clear"
+        title={t.requests.file.clear}
         onClick={onClear}
         className="shrink-0 rounded-control p-1.5 text-muted transition-colors hover:bg-surface-3 hover:text-fg"
       >

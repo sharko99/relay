@@ -2,6 +2,7 @@ import { cn } from '@/design-system/cn';
 import { XIcon } from '@/design-system/icons';
 import { OverlayModal } from '@/design-system/OverlayModal';
 import { KeyValueEditor } from '@/features/requests/KeyValueEditor';
+import { useI18n } from '@/i18n';
 import { useRoutines } from '@/stores/routines';
 import { type FullRoutineConfig, inputSuggestions, normalizeConfig } from './config';
 import { InputsEditor } from './InputsEditor';
@@ -10,6 +11,7 @@ import { InputsEditor } from './InputsEditor';
 // context menu). Edits apply live and land on disk via the canvas autosave.
 
 export function RoutineSettings() {
+  const t = useI18n((s) => s.t);
   const routine = useRoutines((s) => s.openRoutine);
   const rename = useRoutines((s) => s.rename);
   const setConfig = useRoutines((s) => s.setConfig);
@@ -26,12 +28,12 @@ export function RoutineSettings() {
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-2.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-          Routine settings
+          {t.routines.settings.title}
         </span>
         <button
           type="button"
           onClick={close}
-          title="Close  esc"
+          title={t.routines.closeEsc}
           className="rounded-control p-1 text-muted hover:bg-surface-2 hover:text-fg"
         >
           <XIcon size={13} />
@@ -39,7 +41,7 @@ export function RoutineSettings() {
       </header>
 
       <div className="flex flex-col gap-5 overflow-y-auto p-4">
-        <Field label="Name">
+        <Field label={t.common.name}>
           <input
             value={routine.name}
             onChange={(e) => rename(e.target.value)}
@@ -48,17 +50,14 @@ export function RoutineSettings() {
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field
-            label="Delay between requests"
-            hint="Before each request after the first. 0 disables."
-          >
+          <Field label={t.routines.settings.delayBetween} hint={t.routines.settings.delayHint}>
             <MsInput
               value={config.defaultDelayMs}
               max={60_000}
               onChange={(v) => patch({ defaultDelayMs: v })}
             />
           </Field>
-          <Field label="Max run duration" hint="Hard budget for a whole run. 0 = unlimited.">
+          <Field label={t.routines.settings.maxDuration} hint={t.routines.settings.maxDurationHint}>
             <MsInput
               value={config.maxDurationMs}
               max={3_600_000}
@@ -68,18 +67,16 @@ export function RoutineSettings() {
         </div>
 
         <Field
-          label="On step failure"
+          label={t.routines.settings.onFailure}
           hint={
-            config.continueOnError
-              ? 'The run keeps going; the report still marks failures.'
-              : 'The run stops at the first failed step.'
+            config.continueOnError ? t.routines.settings.continueHint : t.routines.settings.stopHint
           }
         >
           <div className="flex gap-1 rounded-control border border-border bg-surface-2 p-0.5">
             {(
               [
-                { value: false, label: 'Stop the run' },
-                { value: true, label: 'Continue' },
+                { value: false, label: t.routines.settings.stopRun },
+                { value: true, label: t.routines.settings.continue },
               ] as const
             ).map((opt) => (
               <button
@@ -99,10 +96,7 @@ export function RoutineSettings() {
           </div>
         </Field>
 
-        <Field
-          label="Retry failed sends"
-          hint="Network failures only. HTTP statuses are responses; branch on them with an If."
-        >
+        <Field label={t.routines.settings.retry} hint={t.routines.settings.retryHint}>
           <div className="flex items-center gap-2">
             <select
               value={config.retryAttempts}
@@ -111,42 +105,44 @@ export function RoutineSettings() {
             >
               {[0, 1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
-                  {n === 0 ? 'off' : `${n}×`}
+                  {n === 0 ? t.routines.settings.retryOff : `${n}×`}
                 </option>
               ))}
             </select>
             {config.retryAttempts > 0 && (
               <>
-                <span className="text-[11px] text-subtle">waiting</span>
+                <span className="text-[11px] text-subtle">{t.routines.settings.waiting}</span>
                 <MsInput
                   value={config.retryBackoffMs}
                   max={60_000}
                   onChange={(v) => patch({ retryBackoffMs: v })}
                 />
-                <span className="text-[11px] text-subtle">between attempts</span>
+                <span className="text-[11px] text-subtle">
+                  {t.routines.settings.betweenAttempts}
+                </span>
               </>
             )}
           </div>
         </Field>
 
         <Field
-          label="Inputs"
+          label={t.routines.inputs.title}
           hint={
             config.inputs.length > 0
-              ? `Reference as {{inputs.${config.inputs[0]?.name.trim() || 'name'}}} anywhere in the routine.`
-              : 'Declared values this routine takes. Reference as {{inputs.name}}.'
+              ? t.routines.settings.inputsHint(config.inputs[0]?.name.trim() || 'name')
+              : t.routines.inputs.description
           }
         >
           <InputsEditor inputs={config.inputs} onChange={(inputs) => patch({ inputs })} />
         </Field>
 
         <Field
-          label="Default headers"
-          hint="Injected into every request step; a step's own header of the same name wins."
+          label={t.routines.settings.defaultHeaders}
+          hint={t.routines.settings.defaultHeadersHint}
         >
           <KeyValueEditor
             items={config.defaultHeaders}
-            namePlaceholder="Header"
+            namePlaceholder={t.routines.settings.headerPlaceholder}
             extraVars={inputSuggestions(config)}
             onChange={(defaultHeaders) => patch({ defaultHeaders })}
           />

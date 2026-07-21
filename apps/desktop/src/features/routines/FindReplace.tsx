@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { MagnifyingGlassIcon } from '@/design-system/icons';
+import { useI18n } from '@/i18n';
 import type { HttpRequest, RequestNode, RoutineConfig, Step } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useRoutines } from '@/stores/routines';
@@ -74,6 +75,7 @@ export function FindReplace({
   refRequests: Record<string, HttpRequest>;
   onClose: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -126,17 +128,31 @@ export function FindReplace({
           const step = stepById.get(m.stepId);
           g = {
             key,
-            title: step?.name ?? 'Step',
+            title: step?.name ?? t.routines.findReplace.stepFallback,
             kind: step?.kind ?? null,
             pill: null,
             stepId: m.stepId,
             rows: [],
           };
         } else if (m.sourceId) {
-          const name = refTargets.get(m.sourceId)?.name ?? 'Request';
-          g = { key, title: name, kind: 'request', pill: 'sidebar', stepId: null, rows: [] };
+          const name = refTargets.get(m.sourceId)?.name ?? t.routines.findReplace.requestFallback;
+          g = {
+            key,
+            title: name,
+            kind: 'request',
+            pill: t.routines.findReplace.sidebarPill,
+            stepId: null,
+            rows: [],
+          };
         } else {
-          g = { key, title: 'Routine settings', kind: null, pill: null, stepId: null, rows: [] };
+          g = {
+            key,
+            title: t.routines.settings.title,
+            kind: null,
+            pill: null,
+            stepId: null,
+            rows: [],
+          };
         }
         map.set(key, g);
       }
@@ -146,7 +162,7 @@ export function FindReplace({
       });
     }
     return [...map.values()];
-  }, [matches, stepById, refTargets]);
+  }, [matches, stepById, refTargets, t]);
 
   const total = groups.reduce((n, g) => n + g.rows.length, 0);
   const selectedCount = groups.reduce(
@@ -259,9 +275,7 @@ export function FindReplace({
         if (!cur.size) return cur;
         return new Set([...cur].filter((id) => !touched.has(id.slice(0, id.lastIndexOf('#')))));
       });
-      setStatus(
-        `Replaced ${replaced}${stale ? ` · ${stale} field${stale === 1 ? '' : 's'} changed on disk; search again` : ''}`,
-      );
+      setStatus(t.routines.findReplace.status(replaced, stale));
     } finally {
       setBusy(false);
     }
@@ -299,7 +313,7 @@ export function FindReplace({
             ref={inputRef}
             value={query}
             spellCheck={false}
-            placeholder="Find in routine…"
+            placeholder={t.routines.findReplace.findPlaceholder}
             onChange={(e) => {
               setQuery(e.target.value);
               resetPicks();
@@ -309,7 +323,7 @@ export function FindReplace({
           />
           <button
             type="button"
-            title="Match case"
+            title={t.routines.findReplace.matchCase}
             onClick={() => {
               setCaseSensitive((v) => !v);
               resetPicks();
@@ -325,7 +339,7 @@ export function FindReplace({
           </button>
           {query && (
             <span className="shrink-0 text-[11px] tabular-nums text-subtle">
-              {total} {total === 1 ? 'match' : 'matches'}
+              {t.routines.findReplace.matches(total)}
             </span>
           )}
         </div>
@@ -335,7 +349,11 @@ export function FindReplace({
             ref={replaceRef}
             value={replacement}
             spellCheck={false}
-            placeholder={vaultHint ? `⇥ to use ${vaultHint}` : 'Replace with…'}
+            placeholder={
+              vaultHint
+                ? t.routines.findReplace.tabToUse(vaultHint)
+                : t.routines.findReplace.replacePlaceholder
+            }
             onChange={(e) => setReplacement(e.target.value)}
             onKeyDown={acceptVaultHint}
             className={cn(
@@ -346,7 +364,7 @@ export function FindReplace({
           {status && <span className="shrink-0 text-[11px] text-subtle">{status}</span>}
           <button
             type="button"
-            title="Replace selected (⌘↵)"
+            title={t.routines.findReplace.replaceSelected}
             disabled={selectedCount === 0 || busy}
             onClick={() => void apply()}
             className={cn(
@@ -356,19 +374,22 @@ export function FindReplace({
                 : 'bg-surface-3 text-subtle',
             )}
           >
-            Replace{selectedCount > 0 ? ` ${selectedCount}` : ''}
+            {selectedCount > 0
+              ? t.routines.findReplace.replaceN(selectedCount)
+              : t.routines.findReplace.replace}
           </button>
         </div>
 
         <div className="max-h-[48vh] overflow-y-auto py-1">
           {!query && (
             <p className="px-4 py-5 text-center text-[12px] text-subtle">
-              Search step names, URLs, headers, bodies, rules and settings. Linked steps search
-              their sidebar request.
+              {t.routines.findReplace.emptyHint}
             </p>
           )}
           {query && groups.length === 0 && (
-            <p className="px-4 py-5 text-center text-[12px] text-subtle">No matches</p>
+            <p className="px-4 py-5 text-center text-[12px] text-subtle">
+              {t.routines.findReplace.noMatches}
+            </p>
           )}
           {groups.map((g) => {
             const on = g.rows.filter((r) => !deselected.has(r.id)).length;
@@ -383,7 +404,7 @@ export function FindReplace({
                       if (el) el.indeterminate = on > 0 && on < g.rows.length;
                     }}
                     onChange={() => toggleGroup(g)}
-                    title="Include in Replace"
+                    title={t.routines.findReplace.includeInReplace}
                   />
                   {g.kind && (
                     <span
@@ -396,7 +417,7 @@ export function FindReplace({
                     <button
                       type="button"
                       onClick={() => g.stepId && focusNode(g.stepId)}
-                      title="Select on canvas"
+                      title={t.routines.findReplace.selectOnCanvas}
                       className="truncate text-[12px] font-semibold text-fg hover:text-accent"
                     >
                       {g.title}
@@ -440,7 +461,7 @@ export function FindReplace({
                         onClick={() => void apply(row.id)}
                         className="shrink-0 rounded-control px-1.5 py-px text-[11px] text-accent opacity-0 transition hover:bg-accent-soft focus-visible:opacity-100 group-hover/row:opacity-100"
                       >
-                        Replace
+                        {t.routines.findReplace.replace}
                       </button>
                     </div>
                   );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { openContextMenu } from '@/design-system/ContextMenu';
+import { useI18n } from '@/i18n';
 import type { TerminalApp } from '@/ipc';
 import { commands } from '@/ipc';
 import { defaultTerminal, openClaudeCode, useClaude } from '@/stores/claude';
@@ -11,6 +12,7 @@ import { ClaudeIcon } from './ClaudeIcon';
  * pops the picker); right-click re-picks the terminal.
  */
 export function ClaudeLauncher() {
+  const t = useI18n((s) => s.t);
   const available = useClaude((s) => s.available);
   const [terminals, setTerminals] = useState<TerminalApp[]>([]);
 
@@ -19,8 +21,8 @@ export function ClaudeLauncher() {
     let alive = true;
     void commands
       .availableTerminals()
-      .then((t) => {
-        if (alive) setTerminals(t);
+      .then((list) => {
+        if (alive) setTerminals(list);
       })
       .catch(() => {});
     return () => {
@@ -35,10 +37,10 @@ export function ClaudeLauncher() {
     const current = defaultTerminal();
     openContextMenu(
       e,
-      terminals.map((t) => ({
-        label: `Open in ${t.name}`,
-        hint: t.id === current ? '✓' : undefined,
-        run: () => void openClaudeCode(t.id),
+      terminals.map((term) => ({
+        label: t.sidebar.fileActions.openIn(term.name),
+        hint: term.id === current ? '✓' : undefined,
+        run: () => void openClaudeCode(term.id),
       })),
     );
   };
@@ -46,7 +48,7 @@ export function ClaudeLauncher() {
   return (
     <button
       type="button"
-      title="Open in Claude Code"
+      title={t.sidebar.claude.openTooltip}
       onClick={(e) => {
         const def = defaultTerminal();
         if (def) void openClaudeCode(def);

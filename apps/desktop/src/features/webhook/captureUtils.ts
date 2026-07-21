@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import type { HttpRequest, RequestBody, WebhookCapture } from '@/ipc';
 
 /**
@@ -84,7 +85,7 @@ export function captureSource(capture: WebhookCapture): string {
     const product = agent.split(/[/ ]/, 1)[0];
     if (product) return product;
   }
-  return 'Webhook';
+  return tr().integrations.webhook.sourceFallback;
 }
 
 /** The body pretty-printed as JSON, or null when it isn't JSON. */
@@ -99,9 +100,9 @@ export function bodyAsJson(capture: WebhookCapture): string | null {
 
 /** One quiet line of body for the inbox row. */
 export function bodyPreview(capture: WebhookCapture, max = 90): string {
-  if (capture.body == null) return 'No body';
+  if (capture.body == null) return tr().integrations.webhook.noBody;
   const flat = capture.body.replace(/\s+/g, ' ').trim();
-  if (!flat) return 'No body';
+  if (!flat) return tr().integrations.webhook.noBody;
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
@@ -109,7 +110,7 @@ export function bodyPreview(capture: WebhookCapture, max = 90): string {
 export function dayLabel(timestamp: number, now: number): string {
   const day = new Date(timestamp);
   const today = new Date(now);
-  if (day.toDateString() === today.toDateString()) return 'Today';
+  if (day.toDateString() === today.toDateString()) return tr().integrations.webhook.today;
   return day.toLocaleDateString(undefined, {
     weekday: 'short',
     month: 'short',

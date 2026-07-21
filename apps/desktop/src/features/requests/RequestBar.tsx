@@ -3,6 +3,7 @@ import { cn } from '@/design-system/cn';
 import { WarningCircleIcon } from '@/design-system/icons';
 import { MethodSelect } from '@/design-system/MethodSelect';
 import { VarInput } from '@/design-system/VarInput';
+import { useI18n } from '@/i18n';
 import type { HttpRequest } from '@/ipc';
 import { useWorkspace } from '@/stores/workspace';
 import { importCurlText, isCurlCommand } from './importCurl';
@@ -24,13 +25,15 @@ export function RequestBar({
   onSend: () => void;
   onStop: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   // Advisory only: a quiet hint when the URL is unambiguously malformed, held
   // back ~350ms so it never fires mid-type. Never blocks Send.
   const [hint, setHint] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: t re-derives the hint (urlHint reads the dictionary) on locale change
   useEffect(() => {
     const timer = setTimeout(() => setHint(urlHint(request.url)), 350);
     return () => clearTimeout(timer);
-  }, [request.url]);
+  }, [request.url, t]);
 
   return (
     <div className="border-b border-border bg-surface">
@@ -45,7 +48,7 @@ export function RequestBar({
           value={request.url}
           spellCheck={false}
           autoComplete="off"
-          placeholder="https://api.example.com/v1/… or paste a curl command"
+          placeholder={t.requests.bar.urlPlaceholder}
           onChange={(raw) => {
             // "GET https://…" pasted or typed in? Split the method off the URL.
             const split = splitMethodPrefix(raw);
@@ -93,9 +96,9 @@ export function RequestBar({
               'shrink-0 rounded-control border border-border bg-surface-2 px-4 py-1.5 text-xs font-semibold text-fg',
               'transition-colors hover:border-border-strong',
             )}
-            title="Stop  ⌘."
+            title={t.requests.bar.stopTitle}
           >
-            Stop
+            {t.requests.bar.stop}
           </button>
         ) : (
           <button
@@ -105,9 +108,9 @@ export function RequestBar({
               'shrink-0 rounded-control bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg',
               'transition-opacity hover:opacity-90',
             )}
-            title="Send  ⌘↵"
+            title={t.requests.bar.sendTitle}
           >
-            Send
+            {t.requests.bar.send}
           </button>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { XIcon } from '@/design-system/icons';
+import { useI18n } from '@/i18n';
 import type { RoutineInput } from '@/ipc';
 
 /** The declared-inputs editor: a list of `{name, default}` rows with add/remove.
@@ -11,6 +12,7 @@ export function InputsEditor({
   inputs: RoutineInput[];
   onChange: (inputs: RoutineInput[]) => void;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     <div className="flex flex-col gap-1.5">
       {inputs.map((input, i) => (
@@ -19,7 +21,7 @@ export function InputsEditor({
           <input
             value={input.name}
             spellCheck={false}
-            placeholder="name"
+            placeholder={t.routines.inputs.namePlaceholder}
             onChange={(e) =>
               onChange(inputs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
             }
@@ -28,7 +30,7 @@ export function InputsEditor({
           <input
             value={input.default ?? ''}
             spellCheck={false}
-            placeholder="default value"
+            placeholder={t.routines.inputs.defaultPlaceholder}
             onChange={(e) =>
               onChange(inputs.map((x, j) => (j === i ? { ...x, default: e.target.value } : x)))
             }
@@ -36,7 +38,7 @@ export function InputsEditor({
           />
           <button
             type="button"
-            title="Remove input"
+            title={t.routines.inputs.remove}
             onClick={() => onChange(inputs.filter((_, j) => j !== i))}
             className="shrink-0 rounded-control p-1 text-subtle hover:text-status-server-error"
           >
@@ -49,7 +51,7 @@ export function InputsEditor({
         onClick={() => onChange([...inputs, { name: '', default: '' }])}
         className="self-start text-[11px] text-muted hover:text-fg"
       >
-        + Add input
+        {t.routines.inputs.add}
       </button>
     </div>
   );

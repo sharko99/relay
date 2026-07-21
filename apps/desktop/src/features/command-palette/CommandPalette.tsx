@@ -10,6 +10,7 @@ import {
   importPostmanFlow,
 } from '@/features/requests/importers';
 import { pickWorkspace, switchWorkspace } from '@/features/shell/session';
+import { useI18n } from '@/i18n';
 import type { HttpRequest, RoutineNode, TreeNode } from '@/ipc';
 import { commands } from '@/ipc';
 import { useExportCode } from '@/stores/exportCode';
@@ -108,6 +109,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
   const routineOpen = useRoutines((s) => s.openRoutine != null);
   const undoLabel = useUndo((s) => s.undoLabel);
   const redoLabel = useUndo((s) => s.redoLabel);
+  const t = useI18n((s) => s.t);
 
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -123,26 +125,37 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
     const actions: Item[] = [
       {
         id: 'new',
-        label: 'New request',
+        label: t.palette.newRequest,
         hint: '⌘N',
-        group: 'Action',
+        group: t.palette.groupAction,
         run: () => void ws.createRequest(),
       },
-      { id: 'newfolder', label: 'New folder', group: 'Action', run: () => void ws.createFolder() },
+      {
+        id: 'newfolder',
+        label: t.palette.newFolder,
+        group: t.palette.groupAction,
+        run: () => void ws.createFolder(),
+      },
       {
         id: 'newroutine',
-        label: 'New routine',
-        group: 'Action',
+        label: t.palette.newRoutine,
+        group: t.palette.groupAction,
         run: () => void useRoutines.getState().create(),
       },
-      { id: 'send', label: 'Send request', hint: '⌘↵', group: 'Action', run: onSend },
+      {
+        id: 'send',
+        label: t.palette.sendRequest,
+        hint: '⌘↵',
+        group: t.palette.groupAction,
+        run: onSend,
+      },
       ...(undoLabel
         ? [
             {
               id: 'undo',
-              label: `Undo ${undoLabel}`,
+              label: t.palette.undo(undoLabel),
               hint: '⌘Z',
-              group: 'Action',
+              group: t.palette.groupAction,
               run: () => void useUndo.getState().undo(),
             } satisfies Item,
           ]
@@ -151,9 +164,9 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         ? [
             {
               id: 'redo',
-              label: `Redo ${redoLabel}`,
+              label: t.palette.redo(redoLabel),
               hint: '⇧⌘Z',
-              group: 'Action',
+              group: t.palette.groupAction,
               run: () => void useUndo.getState().redo(),
             } satisfies Item,
           ]
@@ -162,9 +175,9 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         ? [
             {
               id: 'stop',
-              label: 'Stop request',
+              label: t.palette.stopRequest,
               hint: '⌘.',
-              group: 'Action',
+              group: t.palette.groupAction,
               run: () => void useSends.getState().stop(openRequestId),
             } satisfies Item,
           ]
@@ -173,18 +186,23 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         ? [
             {
               id: 'findreplace',
-              label: 'Find & replace in routine',
+              label: t.palette.findReplace,
               hint: '⌘F',
-              group: 'Action',
+              group: t.palette.groupAction,
               run: () => useRoutines.getState().setSearchOpen(true),
             } satisfies Item,
           ]
         : []),
-      { id: 'curl', label: 'Copy as cURL', group: 'Action', run: () => void copyCurl() },
+      {
+        id: 'curl',
+        label: t.palette.copyAsCurl,
+        group: t.palette.groupAction,
+        run: () => void copyCurl(),
+      },
       {
         id: 'fetch',
-        label: 'Copy as fetch',
-        group: 'Action',
+        label: t.palette.copyAsFetch,
+        group: t.palette.groupAction,
         run: () => void copySnippet(toFetch),
       },
       // Export as code acts on the open routine first, else the open request.
@@ -192,8 +210,8 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         ? [
             {
               id: 'export-code',
-              label: 'Export as code…',
-              group: 'Action',
+              label: t.palette.exportAsCode,
+              group: t.palette.groupAction,
               run: () => {
                 const routines = useRoutines.getState();
                 const target =
@@ -207,74 +225,89 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
             } satisfies Item,
           ]
         : []),
-      { id: 'vaults', label: 'Manage vaults', group: 'Action', run: () => vs.openEditor() },
-      { id: 'mcp', label: 'Manage MCP servers', group: 'Action', run: () => mcp.openManager() },
-      { id: 'cookies', label: 'Cookies', group: 'Action', run: () => ui.openCookies() },
+      {
+        id: 'vaults',
+        label: t.palette.manageVaults,
+        group: t.palette.groupAction,
+        run: () => vs.openEditor(),
+      },
+      {
+        id: 'mcp',
+        label: t.palette.manageMcp,
+        group: t.palette.groupAction,
+        run: () => mcp.openManager(),
+      },
+      {
+        id: 'cookies',
+        label: t.palette.cookies,
+        group: t.palette.groupAction,
+        run: () => ui.openCookies(),
+      },
       {
         id: 'settings',
-        label: 'Settings',
+        label: t.palette.settings,
         hint: '⌘,',
-        group: 'Action',
+        group: t.palette.groupAction,
         run: () => ui.openSettings(),
       },
       {
         id: 'network',
-        label: 'Network settings',
-        group: 'Action',
+        label: t.palette.networkSettings,
+        group: t.palette.groupAction,
         run: () => ui.openSettings('network'),
       },
       {
         id: 'webhook',
-        label: 'Webhook listener',
-        group: 'Action',
+        label: t.palette.webhookListener,
+        group: t.palette.groupAction,
         run: () => void useWebhook.getState().openPanel(),
       },
       {
         id: 'open-ws',
-        label: 'Open Workspace…',
-        group: 'Action',
+        label: t.palette.openWorkspace,
+        group: t.palette.groupAction,
         run: () => void pickWorkspace('open'),
       },
       {
         id: 'new-ws',
-        label: 'New Workspace…',
-        group: 'Action',
+        label: t.palette.newWorkspace,
+        group: t.palette.groupAction,
         run: () => void pickWorkspace('new'),
       },
       {
         id: 'import-postman',
-        label: 'Import Postman collection…',
-        group: 'Action',
+        label: t.palette.importPostman,
+        group: t.palette.groupAction,
         run: () => void importPostmanFlow(),
       },
       {
         id: 'import-openapi',
-        label: 'Import OpenAPI spec…',
-        group: 'Action',
+        label: t.palette.importOpenApi,
+        group: t.palette.groupAction,
         run: () => void importOpenApiFlow(),
       },
       {
         id: 'import-bruno',
-        label: 'Import Bruno collection…',
-        group: 'Action',
+        label: t.palette.importBruno,
+        group: t.palette.groupAction,
         run: () => void importBrunoFlow(),
       },
       {
         id: 'export-postman',
-        label: 'Export Postman collection…',
-        group: 'Action',
+        label: t.palette.exportPostman,
+        group: t.palette.groupAction,
         run: () => void exportPostmanFlow(),
       },
       {
         id: 'export-vault-env',
-        label: 'Export vault as .env…',
-        group: 'Action',
+        label: t.palette.exportVaultEnv,
+        group: t.palette.groupAction,
         run: () => void exportVaultEnvFlow(),
       },
       {
         id: 'theme',
-        label: 'Toggle light / dark theme',
-        group: 'Action',
+        label: t.palette.toggleTheme,
+        group: t.palette.groupAction,
         run: () => ui.toggleTheme(),
       },
     ];
@@ -283,16 +316,16 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
       actions.push(
         {
           id: 'dup',
-          label: many ? 'Duplicate requests' : 'Duplicate request',
+          label: t.palette.duplicateSelection(many),
           hint: '⌘D',
-          group: 'Action',
+          group: t.palette.groupAction,
           run: () => void ws.duplicate(ws.selectedPaths),
         },
         {
           id: 'del',
-          label: many ? 'Delete requests' : 'Delete request',
+          label: t.palette.deleteSelection(many),
           hint: '⌘⌫',
-          group: 'Action',
+          group: t.palette.groupAction,
           run: () => void ws.remove(ws.selectedPaths),
         },
       );
@@ -300,9 +333,9 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
     if (aiAvailable && ws.openRequest) {
       actions.push({
         id: 'ai-name',
-        label: 'Suggest name with AI',
+        label: t.palette.suggestNameWithAi,
         hint: '✨',
-        group: 'Action',
+        group: t.palette.groupAction,
         run: () => void aiRename(),
       });
     }
@@ -310,7 +343,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
     const requests: Item[] = flattenRequests(tree).map((r) => ({
       id: `req:${r.path}`,
       label: r.name,
-      group: 'Open',
+      group: t.palette.groupOpen,
       method: r.method,
       run: () => void ws.selectRequest(r.path),
     }));
@@ -318,7 +351,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
     const routines: Item[] = flattenRoutines(routineTree).map((r) => ({
       id: `routine:${r.path}`,
       label: r.name,
-      group: 'Routine',
+      group: t.palette.groupRoutine,
       run: () => void useRoutines.getState().open(r.path),
     }));
 
@@ -326,7 +359,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
       vf.vault.variants.map((variant) => ({
         id: `env:${vf.path}:${variant.id}`,
         label: `${vf.vault.name} · ${variant.name}`,
-        group: 'Environment',
+        group: t.palette.groupEnvironment,
         run: () => vs.setActive(vf.path, variant.id),
       })),
     );
@@ -335,8 +368,8 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
       .filter((w) => w.path !== ws.root)
       .map((w) => ({
         id: `ws:${w.path}`,
-        label: `Switch to ${w.name}`,
-        group: 'Workspace',
+        label: t.palette.switchTo(w.name),
+        group: t.palette.groupWorkspace,
         run: () => void switchWorkspace(w.path),
       }));
 
@@ -353,6 +386,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
     openSending,
     undoLabel,
     redoLabel,
+    t,
   ]);
 
   const filtered = useMemo(() => {
@@ -399,7 +433,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
           ref={inputRef}
           value={query}
           spellCheck={false}
-          placeholder="Search requests, routines, actions, environments…"
+          placeholder={t.palette.placeholder}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
@@ -420,7 +454,7 @@ export function CommandPalette({ onSend }: { onSend: () => void }) {
         />
         <div ref={listRef} className="max-h-80 overflow-y-auto p-1.5">
           {filtered.length === 0 && (
-            <p className="px-3 py-6 text-center text-xs text-subtle">No matches</p>
+            <p className="px-3 py-6 text-center text-xs text-subtle">{t.palette.noMatches}</p>
           )}
           {filtered.map((item, i) => (
             <button

@@ -1,4 +1,5 @@
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
+import { tr } from '@/i18n';
 import { commands } from '@/ipc';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
@@ -40,7 +41,7 @@ export async function switchWorkspace(root: string): Promise<void> {
     await openWorkspace({ root });
   } catch (e) {
     useToast.getState().show({
-      message: `Couldn't open workspace: ${e instanceof Error ? e.message : String(e)}`,
+      message: tr().sidebar.workspace.openFailed(e instanceof Error ? e.message : String(e)),
     });
   }
 }
@@ -52,7 +53,8 @@ export async function switchWorkspace(root: string): Promise<void> {
  * folder just loads.
  */
 export async function pickWorkspace(mode: 'open' | 'new'): Promise<void> {
-  const title = mode === 'new' ? 'New Workspace — choose or create a folder' : 'Open Workspace';
+  const title =
+    mode === 'new' ? tr().sidebar.workspace.newDialogTitle : tr().sidebar.workspace.openDialogTitle;
   const picked = await openFolderDialog({ directory: true, multiple: false, title }).catch(
     () => null,
   );

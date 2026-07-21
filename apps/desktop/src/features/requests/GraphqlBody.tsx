@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CodeEditor } from '@/design-system/CodeEditor';
 import { RefreshIcon } from '@/design-system/icons';
+import { useI18n } from '@/i18n';
 import type { HttpRequest, RequestBody } from '@/ipc';
 import { useGraphqlSchema } from '@/stores/graphql';
 import { peekActiveRef } from '@/stores/refPeek';
@@ -25,6 +26,7 @@ export function GraphqlBody({
   completions: Completions;
   onChange: (value: GraphqlValue) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const url = request.url.trim();
   const entry = useGraphqlSchema((s) => s.byUrl[url]);
   const fetchSchema = useGraphqlSchema((s) => s.fetchSchema);
@@ -46,7 +48,9 @@ export function GraphqlBody({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden">
       <div className="flex shrink-0 items-center justify-between">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-subtle">Query</span>
+        <span className="text-[11px] font-medium uppercase tracking-wide text-subtle">
+          {t.requests.graphql.query}
+        </span>
         <SchemaStatus url={url} onRefresh={() => void fetchSchema(request, true)} />
       </div>
       <div className="min-h-0 flex-[3] overflow-hidden">
@@ -62,7 +66,7 @@ export function GraphqlBody({
       </div>
       <div className="flex min-h-0 flex-[2] flex-col overflow-hidden">
         <div className="shrink-0 pb-1 text-[11px] font-medium uppercase tracking-wide text-subtle">
-          Variables
+          {t.requests.graphql.variables}
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
           <CodeEditor
@@ -80,18 +84,19 @@ export function GraphqlBody({
 }
 
 function SchemaStatus({ url, onRefresh }: { url: string; onRefresh: () => void }) {
+  const t = useI18n((s) => s.t);
   const entry = useGraphqlSchema((s) => s.byUrl[url]);
   if (url === '')
-    return <span className="text-[11px] text-subtle">Set a URL to load the schema</span>;
+    return <span className="text-[11px] text-subtle">{t.requests.graphql.setUrl}</span>;
 
   const label =
     entry?.status === 'loading'
-      ? 'Loading schema…'
+      ? t.requests.graphql.loading
       : entry?.status === 'loaded'
-        ? 'Schema loaded'
+        ? t.requests.graphql.loaded
         : entry?.status === 'error'
-          ? 'Schema unavailable'
-          : 'No schema';
+          ? t.requests.graphql.unavailable
+          : t.requests.graphql.none;
   const tone = entry?.status === 'error' ? 'text-status-client-error' : 'text-subtle';
 
   return (
@@ -101,7 +106,7 @@ function SchemaStatus({ url, onRefresh }: { url: string; onRefresh: () => void }
       </span>
       <button
         type="button"
-        title="Refresh schema"
+        title={t.requests.graphql.refresh}
         disabled={entry?.status === 'loading'}
         onClick={onRefresh}
         className="flex size-5 items-center justify-center rounded-control text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"

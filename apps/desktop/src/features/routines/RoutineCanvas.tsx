@@ -28,6 +28,7 @@ import { formatSize } from '@/features/requests/ResponsePane';
 import { mergeParamsFromUrl } from '@/features/requests/urlParams';
 import { offerVaultRefs, stepRequestTarget } from '@/features/requests/vaultify';
 import { DRAG_MIME, ROUTINE_DRAG_MIME } from '@/features/sidebar/Sidebar';
+import { tr, useI18n } from '@/i18n';
 import type {
   Condition,
   HttpRequest,
@@ -55,6 +56,7 @@ import {
   condOf,
   NO_RIGHT,
   OPS,
+  opLabel,
   ruleText,
   runSuggestions,
   slugify,
@@ -168,6 +170,7 @@ function MissingIcon() {
 }
 
 export function RoutineCanvas() {
+  const t = useI18n((s) => s.t);
   const routine = useRoutines((s) => s.openRoutine);
   const dirty = useRoutines((s) => s.dirty);
   const setSteps = useRoutines((s) => s.setSteps);
@@ -681,7 +684,7 @@ export function RoutineCanvas() {
     <div className="flex h-full min-w-0 flex-col bg-bg">
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border px-3">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-method-patch">
-          Routine
+          {t.routines.canvas.routineTag}
         </span>
         <input
           value={routine.name}
@@ -691,7 +694,7 @@ export function RoutineCanvas() {
         {/* Save state: a spinner (saving) crossfades with a check (saved). */}
         <span
           className="relative flex size-4 shrink-0 items-center justify-center text-subtle"
-          title={dirty ? 'Saving…' : 'Saved'}
+          title={dirty ? t.routines.canvas.saving : t.routines.canvas.saved}
         >
           <span
             className={cn(
@@ -721,7 +724,7 @@ export function RoutineCanvas() {
           type="button"
           disabled={!running && steps.length === 0}
           onClick={() => (running ? useRun.getState().cancel() : void useRun.getState().run())}
-          title={running ? 'Stop the run (esc)' : 'Run routine'}
+          title={running ? t.routines.canvas.stopRunTitle : t.routines.canvas.runRoutine}
           className={cn(
             'flex items-center gap-1.5 rounded-control border px-3 py-1 text-xs font-medium transition-colors',
             running
@@ -734,7 +737,7 @@ export function RoutineCanvas() {
           ) : (
             <PlayIcon size={10} aria-hidden />
           )}
-          {running ? 'Stop' : 'Run'}
+          {running ? t.routines.canvas.stop : t.routines.canvas.run}
         </button>
         <div className="flex items-center rounded-control border border-border bg-surface p-0.5 text-muted">
           <ZoomButton onClick={() => setZoom((z) => clampZoom(z - 0.1))}>
@@ -752,7 +755,7 @@ export function RoutineCanvas() {
           onClick={() => openPath && void remove(openPath)}
           className="rounded-control px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-status-server-error"
         >
-          Delete
+          {t.common.delete}
         </button>
       </header>
 
@@ -799,19 +802,22 @@ export function RoutineCanvas() {
               const clip = useClipboard.getState().item;
               openContextMenu(e, [
                 {
-                  label: 'Run routine',
+                  label: t.routines.canvas.runRoutine,
                   disabled: running || steps.length === 0,
                   run: () => void useRun.getState().run(),
                 },
                 {
-                  label: 'Find & replace',
+                  label: t.routines.canvas.findReplace,
                   hint: '⌘F',
                   disabled: steps.length === 0,
                   run: () => useRoutines.getState().setSearchOpen(true),
                 },
                 'separator',
                 {
-                  label: clip?.kind === 'step' ? 'Paste step' : 'Paste request',
+                  label:
+                    clip?.kind === 'step'
+                      ? t.routines.canvas.pasteStep
+                      : t.routines.canvas.pasteRequest,
                   hint: '⌘V',
                   disabled: !stepPasteable(clip),
                   run: () => pasteFromClipboard(null),
@@ -928,28 +934,28 @@ export function RoutineCanvas() {
                         const inSubtree = new Set(flattenSteps([n.step]).map((s) => s.id));
                         const moveTargets = flattenSteps(steps).filter((s) => !inSubtree.has(s.id));
                         const moveList = (offset: 0 | 1): MenuEntry[] =>
-                          moveTargets.map((t) => ({
-                            label: t.name || KIND_META[t.kind].label,
+                          moveTargets.map((target) => ({
+                            label: target.name || t.routines.steps[target.kind],
                             run: () => {
-                              const at = seqOfStep(steps, t.id);
+                              const at = seqOfStep(steps, target.id);
                               if (at) setSteps(moveStep(steps, n.id, at.seq, at.index + offset));
                             },
                           }));
                         openContextMenu(e, [
                           {
-                            label: 'Run this step',
+                            label: t.routines.canvas.runThisStep,
                             disabled: running,
                             run: () => requestSingleRun(n.id),
                           },
                           {
-                            label: 'Run from start to here',
+                            label: t.routines.canvas.runToHere,
                             disabled: running,
                             run: () => void useRun.getState().run(n.id),
                           },
                           ...(recordFor(useRun.getState().report, n.id)?.response
                             ? [
                                 {
-                                  label: 'View last response',
+                                  label: t.routines.canvas.viewLastResponse,
                                   run: () => setViewingId(n.id),
                                 },
                               ]
@@ -959,7 +965,7 @@ export function RoutineCanvas() {
                           ...(n.step.kind === 'request' && n.step.frozen
                             ? [
                                 {
-                                  label: 'Unfreeze response',
+                                  label: t.routines.canvas.unfreezeResponse,
                                   run: () => setSteps(updateStep(steps, n.id, { frozen: false })),
                                 },
                               ]
@@ -967,31 +973,34 @@ export function RoutineCanvas() {
                                 recordFor(useRun.getState().report, n.id)?.response
                               ? [
                                   {
-                                    label: 'Freeze response',
+                                    label: t.routines.canvas.freezeResponse,
                                     run: () => setSteps(updateStep(steps, n.id, { frozen: true })),
                                   },
                                 ]
                               : []),
                           ...(n.step.kind === 'request' && !n.step.sourceId
                             ? [
-                                { label: 'Open full editor', run: () => setEditingId(n.id) },
                                 {
-                                  label: 'Extract to sidebar',
+                                  label: t.routines.canvas.openFullEditor,
+                                  run: () => setEditingId(n.id),
+                                },
+                                {
+                                  label: t.routines.canvas.extractToSidebar,
                                   run: () => requestExtractToSidebar(n.id),
                                 },
                               ]
                             : []),
                           {
-                            label: 'Move',
+                            label: t.routines.canvas.move,
                             disabled: moveTargets.length === 0,
                             submenu: [
-                              { label: 'Before', submenu: moveList(0) },
-                              { label: 'After', submenu: moveList(1) },
+                              { label: t.routines.canvas.before, submenu: moveList(0) },
+                              { label: t.routines.canvas.after, submenu: moveList(1) },
                             ],
                           },
                           'separator' as const,
                           {
-                            label: 'Copy step',
+                            label: t.routines.canvas.copyStep,
                             hint: '⌘C',
                             run: () =>
                               useClipboard
@@ -999,13 +1008,17 @@ export function RoutineCanvas() {
                                 .set({ kind: 'step', step: structuredClone(n.step) }),
                           },
                           {
-                            label: 'Paste after',
+                            label: t.routines.canvas.pasteAfter,
                             hint: '⌘V',
                             disabled: !stepPasteable(clip),
                             run: () => pasteFromClipboard(n.id),
                           },
                           'separator' as const,
-                          { label: 'Delete step', danger: true, run: () => del(n.id) },
+                          {
+                            label: t.routines.canvas.deleteStep,
+                            danger: true,
+                            run: () => del(n.id),
+                          },
                         ]);
                       }}
                     />
@@ -1066,7 +1079,7 @@ export function RoutineCanvas() {
                           'group absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center',
                           droppable ? 'size-9' : 'size-5',
                         )}
-                        title="Add step"
+                        title={t.routines.canvas.addStep}
                       >
                         {/* Dashed drop ring — scales in from the face's size and
                             spins while a request is airborne; the two layers
@@ -1138,7 +1151,7 @@ export function RoutineCanvas() {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <p className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-subtle">
-                        Insert step
+                        {t.routines.canvas.insertStep}
                       </p>
                       {ADD_KINDS.map((kind) => (
                         <button
@@ -1156,7 +1169,7 @@ export function RoutineCanvas() {
                           >
                             <KindIcon kind={kind} />
                           </span>
-                          {KIND_META[kind].label}
+                          {t.routines.steps[kind]}
                         </button>
                       ))}
                       {stepPasteable(clipboardItem) && (
@@ -1171,7 +1184,9 @@ export function RoutineCanvas() {
                               <CopyStepIcon />
                             </span>
                             <span className="min-w-0">
-                              Paste {clipboardItem.kind === 'request' ? 'request' : 'step'}
+                              {clipboardItem.kind === 'request'
+                                ? t.routines.canvas.pasteRequest
+                                : t.routines.canvas.pasteStep}
                               <span className="block truncate text-[10.5px] text-subtle">
                                 {clipboardItem.kind === 'request'
                                   ? clipboardItem.node.name
@@ -1191,7 +1206,7 @@ export function RoutineCanvas() {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <p className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-subtle">
-                        Add request
+                        {t.routines.canvas.addRequest}
                       </p>
                       <button
                         type="button"
@@ -1202,10 +1217,10 @@ export function RoutineCanvas() {
                           <span className="text-accent">
                             <LinkIcon />
                           </span>
-                          Reference
+                          {t.routines.canvas.reference}
                         </span>
                         <span className="block pl-[21px] text-[10.5px] text-subtle">
-                          stays in sync with the original
+                          {t.routines.canvas.referenceHint}
                         </span>
                       </button>
                       <button
@@ -1217,10 +1232,10 @@ export function RoutineCanvas() {
                           <span className="text-muted">
                             <CopyStepIcon />
                           </span>
-                          Copy
+                          {t.common.copy}
                         </span>
                         <span className="block pl-[21px] text-[10.5px] text-subtle">
-                          independent snapshot
+                          {t.routines.canvas.copySnapshotHint}
                         </span>
                       </button>
                     </div>
@@ -1317,13 +1332,13 @@ export function RoutineCanvas() {
         >
           <header className="border-b border-border px-4 py-2.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-              Missing run data
+              {t.routines.run.missingDataTitle}
             </span>
           </header>
           <div className="p-4">
             <p className="text-[12.5px] leading-relaxed text-muted">
-              <span className="font-medium text-fg">{pendingRun.target.name}</span> reads data from
-              steps that haven't run yet. They'll run first, in order:
+              <span className="font-medium text-fg">{pendingRun.target.name}</span>{' '}
+              {t.routines.run.missingDataBody}
             </p>
             <div className="mt-2.5 flex flex-col gap-1">
               {pendingRun.missing.map((s, i) => (
@@ -1348,7 +1363,7 @@ export function RoutineCanvas() {
                 onClick={() => setPendingRun(null)}
                 className="rounded-control border border-border px-3 py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-fg"
               >
-                Cancel
+                {t.common.cancel}
               </button>
               <button
                 type="button"
@@ -1360,7 +1375,7 @@ export function RoutineCanvas() {
                 className="flex items-center gap-1.5 rounded-control bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:opacity-90"
               >
                 <PlayIcon size={9} aria-hidden />
-                Run {pendingRun.missing.length + 1} steps
+                {t.routines.run.runNSteps(pendingRun.missing.length + 1)}
               </button>
             </div>
           </div>
@@ -1382,6 +1397,7 @@ function ExtractWarning({
   onCancel: () => void;
   onConfirm: (dontShowAgain: boolean) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   return (
     <OverlayModal
@@ -1390,14 +1406,13 @@ function ExtractWarning({
     >
       <header className="border-b border-border px-4 py-2.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-          Unresolved references
+          {t.routines.extract.title}
         </span>
       </header>
       <div className="p-4">
         <p className="text-[12.5px] leading-relaxed text-muted">
-          These references in <span className="font-medium text-fg">{name}</span> have no run data;
-          they'll be extracted as plain text. Run the nodes first if you want their current values
-          instead:
+          {t.routines.extract.bodyBefore} <span className="font-medium text-fg">{name}</span>{' '}
+          {t.routines.extract.bodyAfter}
         </p>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {unresolved.map((ref) => (
@@ -1416,7 +1431,7 @@ function ExtractWarning({
             onChange={(e) => setDontShowAgain(e.target.checked)}
             className="accent-[var(--accent)]"
           />
-          Don't show this again
+          {t.routines.extract.dontShowAgain}
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <button
@@ -1424,14 +1439,14 @@ function ExtractWarning({
             onClick={onCancel}
             className="rounded-control border border-border px-3 py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-fg"
           >
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="button"
             onClick={() => onConfirm(dontShowAgain)}
             className="rounded-control bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:opacity-90"
           >
-            Extract as text
+            {t.routines.extract.extractAsText}
           </button>
         </div>
       </div>
@@ -1453,35 +1468,37 @@ function ZoomButton({ children, onClick }: { children: React.ReactNode; onClick:
 
 /** Compact "time since" for a node's last run (exact time is in the tooltip). */
 function formatAgo(ts: number): string {
+  const r = tr().routines.result;
   const secs = Math.round((Date.now() - ts) / 1000);
-  if (secs < 5) return 'just now';
-  if (secs < 60) return `${secs}s ago`;
+  if (secs < 5) return r.justNow;
+  if (secs < 60) return r.secondsAgo(secs);
   const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return r.minutesAgo(mins);
   const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
+  if (hrs < 24) return r.hoursAgo(hrs);
+  return r.daysAgo(Math.round(hrs / 24));
 }
 
 /** The full last-run detail shown on hover — exact time, result, and timing. */
 function runTooltip(step: Step, record: StepRunRecord): string {
+  const r = tr().routines.result;
   const lines: string[] = [];
   if (record.finishedAt != null) {
-    lines.push(`Last run ${new Date(record.finishedAt).toLocaleString()}`);
+    lines.push(r.lastRun(new Date(record.finishedAt).toLocaleString()));
   }
   if (record.state === 'failed') {
-    lines.push(`Failed${record.detail ? `: ${record.detail}` : ''}`);
+    lines.push(r.failedDetail(record.detail));
   } else if (record.state === 'skipped') {
-    lines.push(`Skipped${record.detail ? `: ${record.detail}` : ''}`);
+    lines.push(r.skippedDetail(record.detail));
   } else if (step.kind === 'request' && record.response) {
     lines.push(`${record.response.status} ${record.response.statusText}`.trim());
     lines.push(formatSize(record.response.sizeBytes));
   } else if (step.kind === 'condition' && record.conditionResult != null) {
-    lines.push(`→ ${record.conditionResult ? 'then' : 'else'} branch`);
+    lines.push(r.branchTaken(record.conditionResult));
   } else if (step.kind === 'assert' && record.conditionResult != null) {
-    lines.push(record.conditionResult ? 'Passed' : 'Failed');
+    lines.push(record.conditionResult ? r.assertPassed : r.assertFailed);
   } else if (step.kind === 'extract' && record.vars) {
-    lines.push(`${record.vars.length} variable${record.vars.length === 1 ? '' : 's'} captured`);
+    lines.push(r.varsCaptured(record.vars.length));
   } else if ((step.kind === 'select' || step.kind === 'prompt') && record.vars) {
     for (const v of record.vars) lines.push(`${v.name} = ${v.value}`);
   }
@@ -1493,11 +1510,18 @@ function runTooltip(step: Step, record: StepRunRecord): string {
 
 /** The last-run summary shown in a node's footer, if any. */
 function RunResult({ step, record }: { step: Step; record: StepRunRecord }) {
+  const t = useI18n((s) => s.t);
   if (record.state === 'failed') {
-    return <span className="truncate text-status-server-error">{record.detail ?? 'failed'}</span>;
+    return (
+      <span className="truncate text-status-server-error">
+        {record.detail ?? t.routines.result.failed}
+      </span>
+    );
   }
   if (record.state === 'skipped') {
-    return <span className="truncate text-subtle">skipped: {record.detail}</span>;
+    return (
+      <span className="truncate text-subtle">{t.routines.result.skipped(record.detail ?? '')}</span>
+    );
   }
   switch (step.kind) {
     case 'request':
@@ -1512,20 +1536,24 @@ function RunResult({ step, record }: { step: Step; record: StepRunRecord }) {
     case 'condition':
       return (
         <span className="text-muted">
-          → <span className="text-fg">{record.conditionResult ? 'then' : 'else'}</span>
+          →{' '}
+          <span className="text-fg">
+            {record.conditionResult ? t.routines.result.thenBranch : t.routines.result.elseBranch}
+          </span>
         </span>
       );
     case 'assert':
       // A failed assert lands in the `failed` branch above; here it passed.
-      return <span className="text-status-success">passed</span>;
+      return <span className="text-status-success">{t.routines.result.passed}</span>;
     case 'extract':
       return (
         <span className="truncate text-muted">
-          {(record.vars ?? []).map((v) => `${v.name} = ${v.value}`).join('  ') || 'no vars'}
+          {(record.vars ?? []).map((v) => `${v.name} = ${v.value}`).join('  ') ||
+            t.routines.result.noVars}
         </span>
       );
     case 'delay':
-      return <span className="text-muted">waited {record.durationMs ?? 0} ms</span>;
+      return <span className="text-muted">{t.routines.result.waited(record.durationMs ?? 0)}</span>;
     case 'select':
     case 'prompt':
       return (
@@ -1540,14 +1568,6 @@ function RunResult({ step, record }: { step: Step; record: StepRunRecord }) {
 
 /** A planned step's place in the run, as the strip tells it. */
 type SegmentState = 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped';
-
-const SEGMENT_LABEL: Record<SegmentState, string> = {
-  queued: 'Queued',
-  running: 'Running…',
-  succeeded: 'Succeeded',
-  failed: 'Failed',
-  skipped: 'Skipped',
-};
 
 const SEGMENT_BAR: Record<SegmentState, string> = {
   queued: 'bg-border-strong/70',
@@ -1564,10 +1584,19 @@ const SEGMENT_BAR: Record<SegmentState, string> = {
  * Clicking a badge focuses its node. Lingers briefly after the run settles.
  */
 function RunProgressStrip({ steps }: { steps: Step[] }) {
+  const t = useI18n((s) => s.t);
   const running = useRun((s) => s.running);
   const plan = useRun((s) => s.plan);
   const live = useRun((s) => s.live);
   const [visible, setVisible] = useState(false);
+
+  const segmentLabel: Record<SegmentState, string> = {
+    queued: t.routines.run.queued,
+    running: t.routines.run.running,
+    succeeded: t.routines.run.succeeded,
+    failed: t.routines.run.failed,
+    skipped: t.routines.run.skipped,
+  };
 
   useEffect(() => {
     if (running) {
@@ -1626,7 +1655,7 @@ function RunProgressStrip({ steps }: { steps: Step[] }) {
                 key={id}
                 type="button"
                 tabIndex={-1}
-                title={`${i + 1} · ${names.get(id) ?? 'Step'} · ${SEGMENT_LABEL[state]}`}
+                title={`${i + 1} · ${names.get(id) ?? t.routines.run.stepFallback} · ${segmentLabel[state]}`}
                 onClick={() => focusNode(id)}
                 className="group/seg px-0.5 py-2"
               >
@@ -1660,6 +1689,7 @@ function InputsCard({
   inputs: RoutineInput[];
   onOpen: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   const named = inputs.filter((i) => i.name.trim());
   const color = 'var(--accent)';
   return (
@@ -1674,7 +1704,7 @@ function InputsCard({
           onOpen();
         }}
         onDoubleClick={onOpen}
-        title="Edit routine inputs"
+        title={t.routines.inputs.editTitle}
         className="flex min-h-0 min-w-0 flex-1 flex-col text-left"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 px-2.5">
@@ -1689,16 +1719,16 @@ function InputsCard({
               className="text-[9px] font-semibold uppercase leading-tight tracking-[0.08em]"
               style={{ color }}
             >
-              Inputs
+              {t.routines.inputs.title}
             </span>
             <span className="truncate text-[13px] font-semibold leading-tight text-fg">
-              {named.length ? `${named.length} input${named.length > 1 ? 's' : ''}` : 'No inputs'}
+              {named.length ? t.routines.inputs.count(named.length) : t.routines.inputs.none}
             </span>
           </span>
         </div>
         <div className="flex min-w-0 shrink-0 items-center border-t border-border bg-surface-2/50 px-2.5 py-[5px] font-mono text-[10.5px] leading-none text-subtle">
           <span className="truncate">
-            {named.length ? named.map((i) => i.name.trim()).join(', ') : 'Declare {{inputs.…}}'}
+            {named.length ? named.map((i) => i.name.trim()).join(', ') : t.routines.inputs.declare}
           </span>
         </div>
       </button>
@@ -1717,6 +1747,7 @@ function InputsOverlay({
   onChange: (inputs: RoutineInput[]) => void;
   onClose: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     <OverlayModal
       onClose={onClose}
@@ -1724,21 +1755,19 @@ function InputsOverlay({
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-2.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-          Routine inputs
+          {t.routines.inputs.overlayTitle}
         </span>
         <button
           type="button"
           onClick={onClose}
-          title="Close  esc"
+          title={t.routines.closeEsc}
           className="rounded-control p-1 text-muted hover:bg-surface-2 hover:text-fg"
         >
           <XIcon size={13} aria-hidden />
         </button>
       </header>
       <div className="flex flex-col gap-3 overflow-y-auto p-4">
-        <p className="text-[10.5px] leading-relaxed text-subtle">
-          Declared values this routine takes. Reference as {'{{inputs.name}}'}.
-        </p>
+        <p className="text-[10.5px] leading-relaxed text-subtle">{t.routines.inputs.description}</p>
         <InputsEditor inputs={inputs} onChange={onChange} />
       </div>
     </OverlayModal>
@@ -1766,6 +1795,7 @@ function NodeCard({
   onRun: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const { step } = node;
   const meta = KIND_META[step.kind];
   const namingVerb = useNodeNaming((s) => (s.stepId === step.id ? s.verb : null));
@@ -1776,7 +1806,7 @@ function NodeCard({
   const missing = refInfo?.status === 'missing';
   const accent = missing ? 'var(--status-server-error)' : meta.color;
   const title = missing
-    ? 'Invalid reference'
+    ? t.routines.canvas.invalidReference
     : refInfo?.status === 'linked'
       ? refInfo.name
       : step.name;
@@ -1825,10 +1855,10 @@ function NodeCard({
               className="flex items-center gap-1 text-[9px] font-semibold uppercase leading-tight tracking-[0.08em]"
               style={{ color: accent }}
             >
-              {missing ? 'Missing' : meta.label}
+              {missing ? t.routines.canvas.missing : t.routines.steps[step.kind]}
               {refInfo?.status === 'linked' && <LinkIcon size={9} />}
               {step.kind === 'request' && step.frozen && (
-                <SnowflakeIcon size={9} aria-label="Frozen, serves last response" />
+                <SnowflakeIcon size={9} aria-label={t.routines.canvas.frozenBadge} />
               )}
             </span>
             {namingVerb ? (
@@ -1853,7 +1883,7 @@ function NodeCard({
         >
           {missing ? (
             <span className="truncate text-status-server-error">
-              source deleted; remove this step
+              {t.routines.canvas.sourceDeleted}
             </span>
           ) : record && live !== 'running' ? (
             <>
@@ -1870,7 +1900,7 @@ function NodeCard({
       {!missing && !running && (
         <button
           type="button"
-          title="Run this step"
+          title={t.routines.canvas.runThisStep}
           onClick={(e) => {
             e.stopPropagation();
             onRun();
@@ -1885,6 +1915,7 @@ function NodeCard({
 }
 
 function StepMeta({ step }: { step: Step }) {
+  const t = useI18n((s) => s.t);
   switch (step.kind) {
     case 'request':
       return (
@@ -1897,7 +1928,7 @@ function StepMeta({ step }: { step: Step }) {
               {step.request.url.replace(/^https?:\/\//, '')}
             </span>
           ) : (
-            <span className="text-subtle">no URL yet</span>
+            <span className="text-subtle">{t.routines.meta.noUrl}</span>
           )}
         </>
       );
@@ -1908,7 +1939,7 @@ function StepMeta({ step }: { step: Step }) {
           {captures.map((c) => `${c.var || '·'} ← ${c.path}`).join('   ')}
         </span>
       ) : (
-        <span className="text-subtle">no captures yet</span>
+        <span className="text-subtle">{t.routines.meta.noCaptures}</span>
       );
     }
     case 'delay':
@@ -1916,30 +1947,30 @@ function StepMeta({ step }: { step: Step }) {
     case 'condition':
     case 'assert': {
       const rules = condOf(step).rules.filter((r) => r.left.trim());
-      if (!rules.length) return <span className="text-subtle">no condition yet</span>;
+      if (!rules.length) return <span className="text-subtle">{t.routines.meta.noCondition}</span>;
       if (rules.length === 1)
         return <span className="truncate text-muted">{ruleText(rules[0])}</span>;
       return (
         <span className="truncate text-muted">
-          {rules.length} rules · {condOf(step).combinator}
+          {t.routines.meta.rules(rules.length, condOf(step).combinator)}
         </span>
       );
     }
     case 'select':
       return step.source ? (
         <span className="truncate text-muted">
-          {step.capture || '·'} ← pick from {step.source}
+          {step.capture || '·'} ← {t.routines.meta.pickFrom(step.source)}
         </span>
       ) : (
-        <span className="text-subtle">no source yet</span>
+        <span className="text-subtle">{t.routines.meta.noSource}</span>
       );
     case 'prompt':
       return step.var ? (
         <span className="truncate text-muted">
-          {step.var} ← {step.label || 'ask operator'}
+          {step.var} ← {step.label || t.routines.meta.askOperator}
         </span>
       ) : (
-        <span className="text-subtle">no variable yet</span>
+        <span className="text-subtle">{t.routines.meta.noVariable}</span>
       );
     case 'subroutine': {
       const bound = (step.inputs ?? []).filter((a) => a.name.trim() && a.value.trim());
@@ -1948,7 +1979,7 @@ function StepMeta({ step }: { step: Step }) {
           {bound.map((a) => `${a.name} = ${a.value}`).join('   ')}
         </span>
       ) : (
-        <span className="text-subtle">runs this routine</span>
+        <span className="text-subtle">{t.routines.meta.runsThisRoutine}</span>
       );
     }
   }
@@ -1976,6 +2007,7 @@ function Inspector({
   onOpenEditor: (() => void) | null;
   onDelete: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   const { copied, copyRef, copyValue } = useCopyRef();
   return (
     <aside className="flex w-72 shrink-0 flex-col border-l border-border bg-surface">
@@ -1990,14 +2022,14 @@ function Inspector({
           >
             <KindIcon kind={step.kind} />
           </span>
-          {KIND_META[step.kind].label} step
+          {t.routines.inspector.title(t.routines.steps[step.kind])}
         </span>
         <button
           type="button"
           onClick={onDelete}
           className="rounded-control px-1.5 py-0.5 text-xs text-muted hover:bg-surface-2 hover:text-status-server-error"
         >
-          Delete
+          {t.common.delete}
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
@@ -2008,12 +2040,11 @@ function Inspector({
                 <LinkIcon />
               </span>
               <span className="min-w-0 truncate">
-                Linked to <span className="font-medium text-fg">{refInfo.name}</span>
+                {t.routines.inspector.linkedTo}{' '}
+                <span className="font-medium text-fg">{refInfo.name}</span>
               </span>
             </p>
-            <p className="mt-1 text-[10.5px] text-subtle">
-              Name, method, URL, and body follow the original request.
-            </p>
+            <p className="mt-1 text-[10.5px] text-subtle">{t.routines.inspector.followsOriginal}</p>
             <button
               type="button"
               onClick={() =>
@@ -2025,7 +2056,7 @@ function Inspector({
               }
               className="mt-2 rounded-control border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-fg"
             >
-              Detach as copy
+              {t.routines.inspector.detachAsCopy}
             </button>
           </div>
         )}
@@ -2037,11 +2068,12 @@ function Inspector({
                 <LinkIcon />
               </span>
               <span className="min-w-0 truncate">
-                Runs <span className="font-medium text-fg">{refInfo.name}</span>
+                {t.routines.inspector.runs}{' '}
+                <span className="font-medium text-fg">{refInfo.name}</span>
               </span>
             </p>
             <p className="mt-1 text-[10.5px] text-subtle">
-              Runs the routine and exposes its vars + final response as{' '}
+              {t.routines.inspector.exposesAs}{' '}
               <span className="font-mono">
                 {'{{'}
                 {slugify(step.name)}.…{'}}'}
@@ -2054,16 +2086,14 @@ function Inspector({
         {refInfo?.status === 'missing' && (
           <div className="mb-3 rounded-control border border-status-server-error/30 bg-status-server-error/5 p-2.5">
             <p className="text-[11.5px] text-status-server-error">
-              The referenced {step.kind === 'subroutine' ? 'routine' : 'request'} no longer exists.
+              {t.routines.inspector.missingRef(step.kind === 'subroutine')}
             </p>
-            <p className="mt-1 text-[10.5px] text-subtle">
-              This step is skipped when the routine runs.
-            </p>
+            <p className="mt-1 text-[10.5px] text-subtle">{t.routines.inspector.skippedWhenRun}</p>
           </div>
         )}
 
         {!refInfo && (
-          <Field label="Name">
+          <Field label={t.common.name}>
             <input
               value={step.name}
               onChange={(e) => onPatch({ name: e.target.value })}
@@ -2075,7 +2105,7 @@ function Inspector({
         {(step.kind === 'request' || step.kind === 'subroutine') && (
           <button
             type="button"
-            title="Copy reference"
+            title={t.routines.inspector.copyReference}
             onClick={() => copyRef(`${slugify(step.name)}.body`)}
             className="-mt-2 mb-3 block max-w-full truncate font-mono text-[10.5px] text-subtle hover:text-accent"
           >
@@ -2085,7 +2115,7 @@ function Inspector({
         )}
 
         {step.kind === 'subroutine' && (
-          <Field label="Inputs">
+          <Field label={t.routines.inputs.title}>
             <div className="flex flex-col gap-2">
               {(sourceInputs ?? []).map((input) => {
                 const bound = (step.inputs ?? []).find((a) => a.name === input.name);
@@ -2097,7 +2127,11 @@ function Inspector({
                     <VarInput
                       value={bound?.value ?? ''}
                       spellCheck={false}
-                      placeholder={input.default ? `default: ${input.default}` : 'value or {{ref}}'}
+                      placeholder={
+                        input.default
+                          ? t.routines.inspector.defaultHint(input.default)
+                          : t.routines.inspector.valueOrRef
+                      }
                       extraSuggestions={suggestions}
                       onChange={(value) => {
                         const others = (step.inputs ?? []).filter((a) => a.name !== input.name);
@@ -2114,15 +2148,15 @@ function Inspector({
             </div>
             <p className="mt-1.5 text-[10.5px] leading-relaxed text-subtle">
               {sourceInputs && sourceInputs.length > 0
-                ? 'Bind each input to a value or a {{reference}}; blanks use the routine’s default.'
-                : 'The referenced routine declares no inputs.'}
+                ? t.routines.inspector.bindInputsHint
+                : t.routines.inspector.noDeclaredInputs}
             </p>
           </Field>
         )}
 
         {step.kind === 'request' && !refInfo && (
           <>
-            <Field label="Method">
+            <Field label={t.routines.inspector.method}>
               <select
                 value={step.request.method}
                 onChange={(e) => onPatch({ request: { ...step.request, method: e.target.value } })}
@@ -2138,11 +2172,11 @@ function Inspector({
                 ))}
               </select>
             </Field>
-            <Field label="URL">
+            <Field label={t.routines.inspector.url}>
               <VarInput
                 value={step.request.url}
                 spellCheck={false}
-                placeholder="https://… or paste a curl command"
+                placeholder={t.routines.inspector.urlPlaceholder}
                 extraSuggestions={suggestions}
                 onChange={(url) =>
                   onPatch({
@@ -2173,14 +2207,14 @@ function Inspector({
                 onClick={onOpenEditor}
                 className="mb-3 w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 text-[11.5px] text-muted transition-colors hover:border-accent hover:text-accent"
               >
-                Open full editor
+                {t.routines.canvas.openFullEditor}
               </button>
             )}
           </>
         )}
 
         {step.kind === 'delay' && (
-          <Field label="Wait (ms)">
+          <Field label={t.routines.inspector.waitMs}>
             <input
               type="number"
               value={step.ms}
@@ -2199,7 +2233,7 @@ function Inspector({
         )}
 
         {step.kind === 'extract' && (
-          <Field label="Captures">
+          <Field label={t.routines.inspector.captures}>
             <div className="flex flex-col gap-1.5">
               {step.captures.map((c, i) => (
                 <div key={i} className="flex items-center gap-1">
@@ -2232,7 +2266,7 @@ function Inspector({
                 onClick={() => onPatch({ captures: [...step.captures, { var: '', path: '' }] })}
                 className="self-start text-[11px] text-muted hover:text-fg"
               >
-                + Add capture
+                {t.routines.inspector.addCapture}
               </button>
             </div>
           </Field>
@@ -2240,7 +2274,7 @@ function Inspector({
 
         {step.kind === 'select' && (
           <>
-            <Field label="Source list">
+            <Field label={t.routines.inspector.sourceList}>
               <ValueInput
                 value={step.source}
                 suggestions={suggestions}
@@ -2248,7 +2282,7 @@ function Inspector({
                 onChange={(source) => onPatch({ source })}
               />
             </Field>
-            <Field label="Item label">
+            <Field label={t.routines.inspector.itemLabel}>
               <VarInput
                 value={step.label}
                 extraSuggestions={suggestions}
@@ -2257,10 +2291,10 @@ function Inspector({
                 onChange={(label) => onPatch({ label })}
               />
             </Field>
-            <Field label="Store pick as">
+            <Field label={t.routines.inspector.storePickAs}>
               <input
                 value={step.capture}
-                placeholder="picked"
+                placeholder={t.routines.inspector.pickedPlaceholder}
                 onChange={(e) => onPatch({ capture: e.target.value })}
                 className="w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 font-mono text-[13px] text-fg focus-visible:border-accent"
               />
@@ -2270,27 +2304,27 @@ function Inspector({
 
         {step.kind === 'prompt' && (
           <>
-            <Field label="Question">
+            <Field label={t.routines.inspector.question}>
               <VarInput
                 value={step.label}
                 extraSuggestions={suggestions}
                 allowExtract={false}
-                placeholder="Which item?"
+                placeholder={t.routines.inspector.questionPlaceholder}
                 onChange={(label) => onPatch({ label })}
               />
             </Field>
-            <Field label="Store as">
+            <Field label={t.routines.inspector.storeAs}>
               <input
                 value={step.var}
-                placeholder="answer"
+                placeholder={t.routines.inspector.answerPlaceholder}
                 onChange={(e) => onPatch({ var: e.target.value })}
                 className="w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 font-mono text-[13px] text-fg focus-visible:border-accent"
               />
             </Field>
-            <Field label="Default">
+            <Field label={t.routines.inspector.defaultLabel}>
               <input
                 value={step.default ?? ''}
-                placeholder="optional"
+                placeholder={t.routines.inspector.optionalPlaceholder}
                 onChange={(e) => onPatch({ default: e.target.value })}
                 className="w-full rounded-control border border-border bg-surface-2 px-2 py-1.5 text-[13px] text-fg focus-visible:border-accent"
               />
@@ -2302,11 +2336,11 @@ function Inspector({
           <div className="mt-1 border-t border-border pt-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">
-                Last run
+                {t.routines.inspector.lastRun}
                 {record.response && (
                   <button
                     type="button"
-                    title="Explore the full response"
+                    title={t.routines.inspector.exploreResponse}
                     onClick={onExpandResponse}
                     className="rounded-control p-0.5 text-subtle hover:bg-surface-2 hover:text-accent"
                   >
@@ -2325,7 +2359,7 @@ function Inspector({
                       record.state === 'failed' ? 'text-status-server-error' : 'text-subtle'
                     }
                   >
-                    {record.state}
+                    {t.routines.inspector.state(record.state)}
                   </span>
                 )}
               </span>
@@ -2351,8 +2385,15 @@ function Inspector({
 
             {record.conditionResult != null && (
               <p className="mb-2 font-mono text-[11px] text-muted">
-                took the <span className="text-fg">{record.conditionResult ? 'then' : 'else'}</span>{' '}
-                branch
+                {t.routines.inspector.tookBranch}{' '}
+                <span className="text-fg">
+                  {record.conditionResult
+                    ? t.routines.result.thenBranch
+                    : t.routines.result.elseBranch}
+                </span>
+                {t.routines.inspector.tookBranchSuffix
+                  ? ` ${t.routines.inspector.tookBranchSuffix}`
+                  : ''}
               </p>
             )}
 
@@ -2374,13 +2415,11 @@ function Inspector({
 
             {copied ? (
               <p className="mt-2 truncate font-mono text-[10px] text-status-success">
-                copied {copied}
+                {t.routines.copiedRef(copied)}
               </p>
             ) : (
               record.response && (
-                <p className="mt-2 text-[10px] text-subtle">
-                  Click any value to copy it as a reference.
-                </p>
+                <p className="mt-2 text-[10px] text-subtle">{t.routines.inspector.clickToCopy}</p>
               )
             )}
           </div>
@@ -2403,6 +2442,7 @@ function VarRow({
   onCopyRef: (path: string) => void;
   onCopyValue: (text: string) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [expanded, setExpanded] = useState(false);
   const parsed = useMemo(() => {
     if (!expanded) return undefined;
@@ -2419,7 +2459,7 @@ function VarRow({
       <div className="flex items-center">
         <button
           type="button"
-          title={expanded ? 'Hide full value' : 'Show full value'}
+          title={expanded ? t.routines.inspector.hideFullValue : t.routines.inspector.showFullValue}
           onClick={() => setExpanded(!expanded)}
           className="flex size-4 shrink-0 items-center justify-center rounded text-subtle hover:bg-surface-2 hover:text-fg"
         >
@@ -2431,7 +2471,7 @@ function VarRow({
         </button>
         <button
           type="button"
-          title={`Copy {{${name}}}`}
+          title={t.routines.copyRefTitle(name)}
           onClick={() => onCopyRef(name)}
           className="min-w-0 flex-1 truncate rounded px-1 py-px text-left text-muted hover:bg-accent-soft hover:text-fg"
         >
@@ -2456,7 +2496,7 @@ function VarRow({
               onClick={() => onCopyValue(value)}
               className="mt-1 text-[10px] text-muted hover:text-accent"
             >
-              Copy raw value
+              {t.routines.inspector.copyRawValue}
             </button>
           </div>
         ))}
@@ -2472,6 +2512,7 @@ function ResponseOutput({
   record: StepRunRecord;
   onCopy: (path: string) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const body = record.response?.body;
   if (!body || body === 'empty') return null;
   if (typeof body === 'object' && 'text' in body) {
@@ -2491,7 +2532,9 @@ function ResponseOutput({
       );
     }
   }
-  return <p className="font-mono text-[10.5px] text-subtle">binary response</p>;
+  return (
+    <p className="font-mono text-[10.5px] text-subtle">{t.routines.inspector.binaryResponse}</p>
+  );
 }
 
 function ConditionEditor({
@@ -2503,6 +2546,7 @@ function ConditionEditor({
   suggestions: string[];
   onChange: (condition: Condition) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const patchRule = (i: number, p: Partial<Rule>) =>
     onChange({
       ...condition,
@@ -2513,32 +2557,34 @@ function ConditionEditor({
   const addRule = () =>
     onChange({ ...condition, rules: [...condition.rules, { left: '', op: 'eq', right: '' }] });
 
-  const active = COMBINATORS.find((c) => c.id === condition.combinator);
-
   return (
     <div className="mb-3">
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-subtle">Pass when</span>
+        <span className="text-[11px] font-medium text-subtle">
+          {t.routines.conditions.passWhen}
+        </span>
         <div className="flex gap-0.5 rounded-pill border border-border bg-surface-2 p-0.5">
           {COMBINATORS.map((c) => (
             <button
-              key={c.id}
+              key={c}
               type="button"
-              title={c.hint}
-              onClick={() => onChange({ ...condition, combinator: c.id })}
+              title={t.routines.conditions.combinatorHints[c]}
+              onClick={() => onChange({ ...condition, combinator: c })}
               className={cn(
                 'rounded-pill px-2 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors',
-                condition.combinator === c.id
+                condition.combinator === c
                   ? 'bg-accent text-accent-fg'
                   : 'text-muted hover:text-fg',
               )}
             >
-              {c.id}
+              {c}
             </button>
           ))}
         </div>
       </div>
-      <p className="mb-2 text-right text-[10.5px] text-subtle">{active?.hint}</p>
+      <p className="mb-2 text-right text-[10.5px] text-subtle">
+        {t.routines.conditions.combinatorHints[condition.combinator]}
+      </p>
 
       <div className="flex flex-col">
         {condition.rules.map((rule, i) => (
@@ -2555,7 +2601,7 @@ function ConditionEditor({
               <ValueInput
                 value={rule.left}
                 suggestions={suggestions}
-                placeholder="e.g. login.status"
+                placeholder={t.routines.conditions.leftPlaceholder}
                 onChange={(left) => patchRule(i, { left })}
               />
               <div className="flex items-center gap-1.5">
@@ -2565,27 +2611,27 @@ function ConditionEditor({
                   className="w-[88px] shrink-0 rounded-control border border-border bg-surface px-1.5 py-1.5 font-mono text-[11.5px] text-fg focus-visible:border-accent"
                 >
                   {OPS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
+                    <option key={o} value={o}>
+                      {opLabel(o)}
                     </option>
                   ))}
                 </select>
                 {NO_RIGHT.includes(rule.op) ? (
                   <span className="min-w-0 flex-1 truncate text-[10.5px] text-subtle">
-                    no value needed
+                    {t.routines.conditions.noValueNeeded}
                   </span>
                 ) : (
                   <ValueInput
                     value={rule.right ?? ''}
                     suggestions={suggestions}
-                    placeholder="value or literal"
+                    placeholder={t.routines.conditions.rightPlaceholder}
                     className="min-w-0 flex-1"
                     onChange={(right) => patchRule(i, { right })}
                   />
                 )}
                 <button
                   type="button"
-                  title="Remove rule"
+                  title={t.routines.conditions.removeRule}
                   onClick={() => removeRule(i)}
                   className="shrink-0 rounded-control px-1 py-0.5 text-subtle hover:bg-surface-3 hover:text-status-server-error"
                 >
@@ -2598,16 +2644,14 @@ function ConditionEditor({
       </div>
 
       {condition.rules.length === 0 && (
-        <p className="mb-1.5 text-[10.5px] text-subtle">
-          No rules yet. The then branch always runs.
-        </p>
+        <p className="mb-1.5 text-[10.5px] text-subtle">{t.routines.conditions.noRules}</p>
       )}
       <button
         type="button"
         onClick={addRule}
         className="mt-1.5 text-[11px] text-muted hover:text-fg"
       >
-        + Add rule
+        {t.routines.conditions.addRule}
       </button>
     </div>
   );
@@ -2627,6 +2671,7 @@ function ValueInput({
   className?: string;
   onChange: (value: string) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -2646,9 +2691,9 @@ function ValueInput({
     matches.length > 0
       ? null
       : q.startsWith('$.')
-        ? 'legacy path: reads the previous request’s body; prefer slug.body.…'
+        ? t.routines.conditions.legacyPathHint
         : suggestions.some((s) => q.startsWith(`${s.toLowerCase()}.`) || q === s.toLowerCase())
-          ? 'run the flow once to suggest real response fields'
+          ? t.routines.conditions.runOnceHint
           : null;
 
   useLayoutEffect(() => {
@@ -2687,7 +2732,7 @@ function ValueInput({
             kind === 'path' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-subtle',
           )}
         >
-          {kind}
+          {t.routines.conditions.valueKind[kind]}
         </span>
       )}
       {showDropdown &&

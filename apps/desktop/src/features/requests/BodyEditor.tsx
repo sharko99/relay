@@ -1,5 +1,6 @@
 import { CodeEditor } from '@/design-system/CodeEditor';
 import { cn } from '@/design-system/cn';
+import { type Messages, tr, useI18n } from '@/i18n';
 import type { HttpRequest, KeyValue, RequestBody } from '@/ipc';
 import { peekActiveRef } from '@/stores/refPeek';
 import { activeVaultKeys } from '@/stores/vaults';
@@ -9,18 +10,27 @@ import { KeyValueEditor } from './KeyValueEditor';
 
 type BodyType = RequestBody['type'];
 
-const TYPES: { id: BodyType; label: string; contentType?: string }[] = [
-  { id: 'none', label: 'None' },
-  { id: 'json', label: 'JSON', contentType: 'application/json' },
-  { id: 'graphql', label: 'GraphQL', contentType: 'application/json' },
-  { id: 'text', label: 'Text' },
-  { id: 'form', label: 'Form URL-encoded', contentType: 'application/x-www-form-urlencoded' },
-  { id: 'multipart', label: 'Multipart', contentType: 'multipart/form-data' },
-  { id: 'file', label: 'File' },
+const TYPES: { id: BodyType; contentType?: string }[] = [
+  { id: 'none' },
+  { id: 'json', contentType: 'application/json' },
+  { id: 'graphql', contentType: 'application/json' },
+  { id: 'text' },
+  { id: 'form', contentType: 'application/x-www-form-urlencoded' },
+  { id: 'multipart', contentType: 'multipart/form-data' },
+  { id: 'file' },
 ];
 
-function typeLabel(type: BodyType): string {
-  return TYPES.find((t) => t.id === type)?.label ?? type;
+function typeLabel(type: BodyType, t: Messages): string {
+  const labels: Record<BodyType, string> = {
+    none: t.requests.body.typeNone,
+    json: t.requests.body.typeJson,
+    graphql: t.requests.body.typeGraphql,
+    text: t.requests.body.typeText,
+    form: t.requests.body.typeForm,
+    multipart: t.requests.body.typeMultipart,
+    file: t.requests.body.typeFile,
+  };
+  return labels[type];
 }
 
 function emptyBody(type: BodyType): RequestBody {
@@ -192,6 +202,7 @@ export function BodyEditor({
   extraVars?: string[];
   onChange: (body: RequestBody) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const held = heldStore.get(requestId) ?? null;
 
   const switchTo = (type: BodyType) => {
@@ -215,29 +226,31 @@ export function BodyEditor({
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 items-center gap-1 px-3 py-2">
-        {TYPES.map((t) => (
+        {TYPES.map((type) => (
           <button
-            key={t.id}
+            key={type.id}
             type="button"
-            title={t.contentType}
-            onClick={() => switchTo(t.id)}
+            title={type.contentType}
+            onClick={() => switchTo(type.id)}
             className={cn(
               'rounded-pill px-2.5 py-1 text-[11px] font-medium transition-colors',
-              body.type === t.id
+              body.type === type.id
                 ? 'bg-accent-soft text-accent'
                 : 'text-muted hover:bg-surface-2 hover:text-fg',
             )}
           >
-            {t.label}
+            {typeLabel(type.id, t)}
           </button>
         ))}
         {held && (
           <span
-            title="Kept in memory"
+            title={t.requests.body.keptInMemory}
             className="ml-auto flex min-w-0 items-center gap-1.5 pl-2 text-[11px] text-muted"
           >
             <span className="size-1.5 shrink-0 rounded-full bg-status-client-error" />
-            <span className="truncate">Incompatible data ({typeLabel(held.type)})</span>
+            <span className="truncate">
+              {t.requests.body.incompatible(typeLabel(held.type, t))}
+            </span>
           </span>
         )}
       </div>
@@ -260,26 +273,28 @@ function BodyContent({
   extraVars?: string[];
   onChange: (body: RequestBody) => void;
 }) {
+  const t = useI18n((s) => s.t);
   // Vault keys first (they win the dedupe), then routine paths — each with
   // its badge in the completion popup.
   const completions = () => {
+    const { badgeVault, badgeInput, badgeStep } = tr().requests.refs;
     const seen = new Set<string>();
     const out: { label: string; detail: string }[] = [];
     for (const key of activeVaultKeys()) {
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ label: key, detail: 'vault' });
+      out.push({ label: key, detail: badgeVault });
     }
     for (const name of extraVars ?? []) {
       if (seen.has(name)) continue;
       seen.add(name);
-      out.push({ label: name, detail: name.startsWith('inputs.') ? 'input' : 'step' });
+      out.push({ label: name, detail: name.startsWith('inputs.') ? badgeInput : badgeStep });
     }
     return out;
   };
   switch (body.type) {
     case 'none':
-      return <p className="pt-6 text-center text-xs text-subtle">This request has no body.</p>;
+      return <p className="pt-6 text-center text-xs text-subtle">{t.requests.body.empty}</p>;
 
     case 'json':
       return (
@@ -298,7 +313,7 @@ function BodyContent({
         <CodeEditor
           language="text"
           value={body.value.text}
-          placeholder="Raw request body…"
+          placeholder={t.requests.body.rawPlaceholder}
           completions={completions}
           peek={peekActiveRef}
           onChange={(text) =>
@@ -327,7 +342,7 @@ function BodyContent({
       return (
         <KeyValueEditor
           items={asKv}
-          namePlaceholder="Field"
+          namePlaceholder={t.requests.body.fieldPlaceholder}
           extraVars={extraVars}
           onChange={(items) =>
             onChange({

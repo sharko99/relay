@@ -3,6 +3,7 @@ import { CodeEditor } from '@/design-system/CodeEditor';
 import { cn } from '@/design-system/cn';
 import { OverlayModal } from '@/design-system/OverlayModal';
 import { KeyValueEditor } from '@/features/requests/KeyValueEditor';
+import { useI18n } from '@/i18n';
 import type { McpServerConfig, McpTool, McpToolResult } from '@/ipc';
 import { useMcp } from '@/stores/mcp';
 import { useToast } from '@/stores/toast';
@@ -32,6 +33,7 @@ function schemaSkeleton(schemaJson: string): string {
 }
 
 export function McpManager() {
+  const t = useI18n((s) => s.t);
   const servers = useMcp((s) => s.servers);
   const closeManager = useMcp((s) => s.closeManager);
   const addServer = useMcp((s) => s.addServer);
@@ -59,14 +61,14 @@ export function McpManager() {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center border-b border-border px-4 py-3">
             <span className="text-sm font-semibold">
-              {selected ? selected.name : 'MCP Servers'}
+              {selected ? selected.name : t.integrations.mcp.title}
             </span>
           </div>
           {selected ? (
             <ServerPanel key={selected.id} server={selected} />
           ) : (
             <div className="flex flex-1 items-center justify-center text-sm text-subtle">
-              Add a server to get started.
+              {t.integrations.mcp.emptyState}
             </div>
           )}
         </div>
@@ -77,6 +79,7 @@ export function McpManager() {
 
 /** Relay's own MCP server: agents (Claude Code, Claude Desktop) connect here. */
 function ServeSection({ onClose }: { onClose: () => void }) {
+  const t = useI18n((s) => s.t);
   const serve = useMcp((s) => s.serve);
   const running = useMcp((s) => s.serveRunning);
   const setEnabled = useMcp((s) => s.setServeEnabled);
@@ -92,13 +95,11 @@ function ServeSection({ onClose }: { onClose: () => void }) {
         )}
       />
       <div className="flex min-w-0 items-baseline gap-2">
-        <span className="shrink-0 text-sm font-semibold">Serve this workspace</span>
+        <span className="shrink-0 text-sm font-semibold">{t.integrations.mcp.serveTitle}</span>
         {running ? (
           <span className="truncate font-mono text-[11px] text-muted">{url}</span>
         ) : (
-          <span className="truncate text-[11px] text-subtle">
-            Agents like Claude connect to Relay over MCP
-          </span>
+          <span className="truncate text-[11px] text-subtle">{t.integrations.mcp.serveHint}</span>
         )}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -107,11 +108,11 @@ function ServeSection({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => {
               void navigator.clipboard.writeText(`claude mcp add --transport http relay ${url}`);
-              useToast.getState().show({ message: 'Claude Code setup command copied' });
+              useToast.getState().show({ message: t.integrations.mcp.setupCommandCopied });
             }}
             className="rounded-control bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-3"
           >
-            Copy setup command
+            {t.integrations.mcp.copySetupCommand}
           </button>
         )}
         <button
@@ -124,7 +125,7 @@ function ServeSection({ onClose }: { onClose: () => void }) {
               : 'bg-accent text-accent-fg hover:opacity-90',
           )}
         >
-          {serve.enabled ? 'Turn off' : 'Turn on'}
+          {serve.enabled ? t.integrations.mcp.turnOff : t.integrations.mcp.turnOn}
         </button>
         <button
           type="button"
@@ -147,6 +148,7 @@ function ServerList({
   onSelect: (id: string) => void;
   onAdd: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   const servers = useMcp((s) => s.servers);
   const info = useMcp((s) => s.info);
 
@@ -154,13 +156,13 @@ function ServerList({
     <div className="flex w-52 shrink-0 flex-col border-r border-border bg-surface-2">
       <div className="flex items-center justify-between px-3 py-3">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-          Servers
+          {t.integrations.mcp.servers}
         </span>
         <button
           type="button"
           onClick={onAdd}
           className="flex size-5 items-center justify-center rounded-control text-muted hover:bg-surface-3 hover:text-fg"
-          title="Add server"
+          title={t.integrations.mcp.addServer}
         >
           <span className="text-base leading-none">+</span>
         </button>
@@ -191,6 +193,7 @@ function ServerList({
 }
 
 function ServerPanel({ server }: { server: McpServerConfig }) {
+  const t = useI18n((s) => s.t);
   const info = useMcp((s) => s.info[server.id]);
   const tools = useMcp((s) => s.tools[server.id]) ?? [];
   const resources = useMcp((s) => s.resources[server.id]) ?? [];
@@ -205,11 +208,11 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="grid grid-cols-[5rem_1fr] items-center gap-x-3 gap-y-2">
-        <Label>Name</Label>
+        <Label>{t.common.name}</Label>
         <Field value={server.name} onChange={(v) => update(server.id, { name: v })} />
-        <Label>Command</Label>
+        <Label>{t.integrations.mcp.command}</Label>
         <Field value={server.command} mono onChange={(v) => update(server.id, { command: v })} />
-        <Label>Args</Label>
+        <Label>{t.integrations.mcp.args}</Label>
         <textarea
           value={(server.args ?? []).join('\n')}
           spellCheck={false}
@@ -217,7 +220,7 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
           onChange={(e) => update(server.id, { args: e.target.value.split('\n').filter(Boolean) })}
           className="min-h-16 w-full resize-y rounded-control border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-[12px] text-fg placeholder:text-subtle focus-visible:border-accent"
         />
-        <Label>Env</Label>
+        <Label>{t.integrations.mcp.env}</Label>
         <div className="rounded-control border border-border">
           <KeyValueEditor
             items={server.env ?? []}
@@ -234,7 +237,7 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
             onClick={() => void disconnect(server.id)}
             className="rounded-control bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-3"
           >
-            Disconnect
+            {t.integrations.mcp.disconnect}
           </button>
         ) : (
           <button
@@ -243,7 +246,7 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
             disabled={connecting}
             className="rounded-control bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:opacity-90 disabled:opacity-50"
           >
-            {connecting ? 'Connecting…' : 'Connect'}
+            {connecting ? t.integrations.mcp.connecting : t.integrations.mcp.connect}
           </button>
         )}
         <button
@@ -251,17 +254,17 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
           onClick={() => void remove(server.id)}
           className="ml-auto rounded-control px-2 py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-status-server-error"
         >
-          Remove
+          {t.common.remove}
         </button>
       </div>
 
       {info && (
         <div className="mt-4 border-t border-border pt-4">
           <p className="mb-3 text-[11px] text-subtle">
-            Connected · {info.name} {info.version} · MCP {info.protocolVersion}
+            {t.integrations.mcp.connectedInfo(info.name, info.version, info.protocolVersion)}
           </p>
 
-          <SectionTitle>Tools ({tools.length})</SectionTitle>
+          <SectionTitle>{t.integrations.mcp.tools(tools.length)}</SectionTitle>
           <div className="mb-3 flex flex-wrap gap-1.5">
             {tools.map((t) => (
               <button
@@ -285,7 +288,7 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
 
           {resources.length > 0 && (
             <div className="mt-4">
-              <SectionTitle>Resources ({resources.length})</SectionTitle>
+              <SectionTitle>{t.integrations.mcp.resources(resources.length)}</SectionTitle>
               <ul className="mt-1 space-y-0.5">
                 {resources.map((r) => (
                   <li key={r.uri} className="truncate font-mono text-[11px] text-muted">
@@ -302,6 +305,7 @@ function ServerPanel({ server }: { server: McpServerConfig }) {
 }
 
 function ToolInvoker({ serverId, tool }: { serverId: string; tool: McpTool }) {
+  const t = useI18n((s) => s.t);
   const callTool = useMcp((s) => s.callTool);
   const [args, setArgs] = useState(() => schemaSkeleton(tool.inputSchemaJson));
   const [result, setResult] = useState<McpToolResult | null>(null);
@@ -341,7 +345,7 @@ function ToolInvoker({ serverId, tool }: { serverId: string; tool: McpTool }) {
           disabled={calling}
           className="rounded-control bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg hover:opacity-90 disabled:opacity-50"
         >
-          {calling ? 'Calling…' : `Call ${tool.name}`}
+          {calling ? t.integrations.mcp.calling : t.integrations.mcp.callTool(tool.name)}
         </button>
       </div>
 
@@ -353,7 +357,8 @@ function ToolInvoker({ serverId, tool }: { serverId: string; tool: McpTool }) {
             result.isError ? 'text-status-server-error' : 'text-fg',
           )}
         >
-          {result.content.map((c) => c.text ?? `[${c.contentType}]`).join('\n') || '(no content)'}
+          {result.content.map((c) => c.text ?? `[${c.contentType}]`).join('\n') ||
+            t.integrations.mcp.noContent}
         </pre>
       )}
     </div>

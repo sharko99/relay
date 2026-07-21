@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/design-system/cn';
+import { useI18n } from '@/i18n';
 import type { InputReply, RunPrompt } from '@/ipc';
 import { useRun } from '@/stores/run';
 
@@ -44,6 +45,7 @@ function Shell({
   subtitle: string;
   children: React.ReactNode;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     <div className="w-[420px] max-w-full overflow-hidden rounded-card border border-border bg-surface shadow-pop">
       <div className="border-b border-border px-4 py-3">
@@ -52,7 +54,8 @@ function Shell({
       </div>
       {children}
       <div className="border-t border-border px-4 py-2 text-[10.5px] text-subtle">
-        <Kbd>↵</Kbd> to confirm · <Kbd>Esc</Kbd> to cancel the run
+        <Kbd>↵</Kbd> {t.routines.prompts.toConfirm} · <Kbd>Esc</Kbd>{' '}
+        {t.routines.prompts.toCancelRun}
       </div>
     </div>
   );
@@ -65,11 +68,12 @@ function SelectCard({
   prompt: RunPrompt;
   onSubmit: (r: InputReply) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const firstRef = useRef<HTMLButtonElement>(null);
   // Focus the first option so ↑/↓ (native focus traversal) and ↵ work at once.
   useEffect(() => firstRef.current?.focus(), []);
   return (
-    <Shell title={prompt.title} subtitle="Pick one to continue">
+    <Shell title={prompt.title} subtitle={t.routines.prompts.pickOne}>
       <div className="max-h-[50vh] overflow-auto p-1.5">
         {prompt.options.map((opt, i) => (
           <button
@@ -83,7 +87,7 @@ function SelectCard({
               'hover:bg-surface-2 focus:bg-accent-soft focus:text-fg focus:outline-none',
             )}
           >
-            {opt || <span className="text-subtle">(empty)</span>}
+            {opt || <span className="text-subtle">{t.routines.prompts.empty}</span>}
           </button>
         ))}
       </div>
@@ -92,6 +96,7 @@ function SelectCard({
 }
 
 function AskCard({ prompt, onSubmit }: { prompt: RunPrompt; onSubmit: (r: InputReply) => void }) {
+  const t = useI18n((s) => s.t);
   const [text, setText] = useState(prompt.default);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -99,7 +104,7 @@ function AskCard({ prompt, onSubmit }: { prompt: RunPrompt; onSubmit: (r: InputR
     ref.current?.select();
   }, []);
   return (
-    <Shell title={prompt.title} subtitle={prompt.label || 'Enter a value'}>
+    <Shell title={prompt.title} subtitle={prompt.label || t.routines.prompts.enterValue}>
       <div className="flex items-center gap-2 p-3">
         <input
           ref={ref}
@@ -118,7 +123,7 @@ function AskCard({ prompt, onSubmit }: { prompt: RunPrompt; onSubmit: (r: InputR
           onClick={() => onSubmit({ index: null, text })}
           className="shrink-0 rounded-control bg-accent px-3 py-2 text-[12px] font-semibold text-accent-fg hover:opacity-90"
         >
-          Confirm
+          {t.common.confirm}
         </button>
       </div>
     </Shell>

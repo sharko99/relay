@@ -5,6 +5,7 @@ import { OverlayModal } from '@/design-system/OverlayModal';
 import { statusColor } from '@/design-system/StatusBadge';
 import { useCopyRef } from '@/design-system/useCopyRef';
 import { formatSize, highlightJson } from '@/features/requests/ResponsePane';
+import { useI18n } from '@/i18n';
 import type { StepRunRecord } from '@/ipc';
 import { JsonTree } from './JsonTree';
 
@@ -54,6 +55,7 @@ export function ResponseViewer({
   record: StepRunRecord;
   onClose: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [tab, setTab] = useState<'body' | 'headers'>('body');
   const [raw, setRaw] = useState(false);
   const [query, setQuery] = useState('');
@@ -104,7 +106,7 @@ export function ResponseViewer({
         <button
           type="button"
           onClick={onClose}
-          title="Close  esc"
+          title={t.routines.closeEsc}
           className="rounded-control p-1 text-muted hover:bg-surface-2 hover:text-fg"
         >
           <XIcon size={13} aria-hidden />
@@ -113,20 +115,20 @@ export function ResponseViewer({
 
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <div className="flex gap-1">
-          {(['body', 'headers'] as const).map((t) => (
+          {(['body', 'headers'] as const).map((tabId) => (
             <button
-              key={t}
+              key={tabId}
               type="button"
-              onClick={() => setTab(t)}
+              onClick={() => setTab(tabId)}
               className={cn(
-                'rounded-pill px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
-                tab === t
+                'rounded-pill px-2.5 py-1 text-[11px] font-medium transition-colors',
+                tab === tabId
                   ? 'bg-accent-soft text-accent'
                   : 'text-muted hover:bg-surface-2 hover:text-fg',
               )}
             >
-              {t}
-              {t === 'headers' && (
+              {tabId === 'body' ? t.routines.viewer.tabBody : t.routines.viewer.tabHeaders}
+              {tabId === 'headers' && (
                 <span className="ml-1 text-[10px] text-subtle">{response.headers.length}</span>
               )}
             </button>
@@ -144,7 +146,7 @@ export function ResponseViewer({
               <input
                 value={query}
                 spellCheck={false}
-                placeholder="Filter keys and values…"
+                placeholder={t.routines.viewer.filterPlaceholder}
                 disabled={!showTree}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full rounded-control border border-border bg-surface-2 py-1 pl-7 pr-2 font-mono text-[11.5px] text-fg placeholder:text-subtle focus-visible:border-accent disabled:opacity-40"
@@ -156,7 +158,7 @@ export function ResponseViewer({
               onClick={() => setOpenDepth(99)}
               className="rounded-control px-2 py-1 text-[11px] text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40"
             >
-              Expand all
+              {t.routines.viewer.expandAll}
             </button>
             <button
               type="button"
@@ -164,7 +166,7 @@ export function ResponseViewer({
               onClick={() => setOpenDepth(1)}
               className="rounded-control px-2 py-1 text-[11px] text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40"
             >
-              Collapse
+              {t.routines.viewer.collapse}
             </button>
             {parsed !== undefined && (
               <button
@@ -177,7 +179,7 @@ export function ResponseViewer({
                     : 'text-muted hover:bg-surface-2 hover:text-fg',
                 )}
               >
-                Raw
+                {t.routines.viewer.raw}
               </button>
             )}
           </>
@@ -192,7 +194,7 @@ export function ResponseViewer({
                 // biome-ignore lint/suspicious/noArrayIndexKey: headers can repeat
                 key={`${h.name}-${i}`}
                 type="button"
-                title={`Copy {{${record.slug}.headers.${h.name.toLowerCase()}}}`}
+                title={t.routines.copyRefTitle(`${record.slug}.headers.${h.name.toLowerCase()}`)}
                 onClick={() => copyRef(`${record.slug}.headers.${h.name.toLowerCase()}`)}
                 className="flex items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-accent-soft"
               >
@@ -204,7 +206,7 @@ export function ResponseViewer({
         ) : showTree ? (
           filtered === undefined ? (
             <p className="pt-8 text-center text-xs text-subtle">
-              Nothing matches “{query.trim()}”.
+              {t.routines.viewer.noMatch(query.trim())}
             </p>
           ) : (
             <JsonTree
@@ -226,7 +228,7 @@ export function ResponseViewer({
           </pre>
         ) : (
           <p className="pt-8 text-center text-xs text-subtle">
-            {response.body === 'empty' ? 'Empty response body.' : 'Binary response body.'}
+            {response.body === 'empty' ? t.routines.viewer.emptyBody : t.routines.viewer.binaryBody}
           </p>
         )}
       </div>
@@ -234,12 +236,10 @@ export function ResponseViewer({
       <footer className="flex h-8 shrink-0 items-center border-t border-border px-4">
         {copied ? (
           <span className="truncate font-mono text-[10.5px] text-status-success">
-            copied {copied}
+            {t.routines.copiedRef(copied)}
           </span>
         ) : (
-          <span className="text-[10.5px] text-subtle">
-            Click any value or header to copy it as a reference.
-          </span>
+          <span className="text-[10.5px] text-subtle">{t.routines.viewer.clickToCopy}</span>
         )}
       </footer>
     </OverlayModal>

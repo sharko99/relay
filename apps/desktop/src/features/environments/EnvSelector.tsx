@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { cn } from '@/design-system/cn';
 import { CaretDownIcon, CheckIcon, LockSimpleIcon, VaultIcon } from '@/design-system/icons';
 import { useConsumeEscape } from '@/design-system/useConsumeEscape';
+import { useI18n } from '@/i18n';
 import { useVaults } from '@/stores/vaults';
 
 // The environment menu follows the app's one menu idiom (see ContextMenu):
@@ -15,6 +16,7 @@ type Option =
   | { kind: 'manage' };
 
 export function EnvSelector() {
+  const t = useI18n((s) => s.t);
   const vaults = useVaults((s) => s.vaults);
   const activeVaultPath = useVaults((s) => s.activeVaultPath);
   const activeVariantId = useVaults((s) => s.activeVariantId);
@@ -45,7 +47,7 @@ export function EnvSelector() {
       >
         <VaultIcon size={11} aria-hidden className="shrink-0 text-subtle" />
         <span className={cn('max-w-44 truncate', label == null && 'text-muted')}>
-          {label ?? 'No environment'}
+          {label ?? t.vaults.selector.noEnvironment}
         </span>
         <span className="text-subtle">
           <CaretDownIcon size={9} aria-hidden />
@@ -58,6 +60,7 @@ export function EnvSelector() {
 }
 
 function EnvMenu({ onClose }: { onClose: () => void }) {
+  const t = useI18n((s) => s.t);
   const vaults = useVaults((s) => s.vaults);
   const activeVaultPath = useVaults((s) => s.activeVaultPath);
   const activeVariantId = useVaults((s) => s.activeVariantId);
@@ -146,7 +149,11 @@ function EnvMenu({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="absolute right-0 top-full z-30 mt-1.5 flex max-h-[70vh] w-60 flex-col overflow-y-auto rounded-card border border-border bg-surface py-1 shadow-pop">
-      {row({ kind: 'none' }, 'No environment', activeVaultPath == null ? check : undefined)}
+      {row(
+        { kind: 'none' },
+        t.vaults.selector.noEnvironment,
+        activeVaultPath == null ? check : undefined,
+      )}
 
       {vaults.map((vf) => (
         <div key={vf.path} className="flex flex-col">
@@ -161,7 +168,9 @@ function EnvMenu({ onClose }: { onClose: () => void }) {
               vf.path === activeVaultPath && variant.id === activeVariantId ? (
                 check
               ) : variant.isDefault ? (
-                <span className="shrink-0 text-[10px] text-subtle">Default</span>
+                <span className="shrink-0 text-[10px] text-subtle">
+                  {t.vaults.selector.defaultBadge}
+                </span>
               ) : undefined,
             ),
           )}
@@ -171,7 +180,7 @@ function EnvMenu({ onClose }: { onClose: () => void }) {
       <div className="mx-3 my-1 border-t border-border" />
       {row(
         { kind: 'manage' },
-        'Manage vaults…',
+        t.vaults.selector.manageVaults,
         undefined,
         <LockSimpleIcon size={11} aria-hidden className="shrink-0 text-subtle" />,
       )}

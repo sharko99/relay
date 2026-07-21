@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { en } from '@/i18n/en';
 import type { WebhookCapture } from '@/ipc';
 import {
   bodyAsJson,
@@ -87,7 +88,7 @@ describe('captureSource', () => {
         }),
       ),
     ).toBe('Framer');
-    expect(captureSource(capture({ headers: [] }))).toBe('Webhook');
+    expect(captureSource(capture({ headers: [] }))).toBe(en.integrations.webhook.sourceFallback);
   });
 });
 
@@ -95,8 +96,8 @@ describe('bodyPreview', () => {
   it('flattens whitespace and truncates', () => {
     expect(bodyPreview(capture({ body: '{\n  "a": 1\n}' }))).toBe('{ "a": 1 }');
     expect(bodyPreview(capture({ body: `{"k":"${'x'.repeat(200)}"}` }))).toHaveLength(91);
-    expect(bodyPreview(capture({ body: null }))).toBe('No body');
-    expect(bodyPreview(capture({ body: '   ' }))).toBe('No body');
+    expect(bodyPreview(capture({ body: null }))).toBe(en.integrations.webhook.noBody);
+    expect(bodyPreview(capture({ body: '   ' }))).toBe(en.integrations.webhook.noBody);
   });
 });
 
@@ -120,7 +121,7 @@ describe('groupByDay', () => {
     ];
     const groups = groupByDay(captures, now);
     expect(groups).toHaveLength(2);
-    expect(groups[0].label).toBe('Today');
+    expect(groups[0].label).toBe(en.integrations.webhook.today);
     expect(groups[0].captures.map((c) => c.id)).toEqual(['a']);
     expect(groups[1].captures.map((c) => c.id)).toEqual(['b', 'c']);
     expect(groups[1].label).toBe(

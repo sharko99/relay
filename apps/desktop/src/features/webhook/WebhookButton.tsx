@@ -1,5 +1,6 @@
 import { cn } from '@/design-system/cn';
 import { WebhookIcon } from '@/design-system/icons';
+import { useI18n } from '@/i18n';
 import { useWebhook } from '@/stores/webhook';
 
 /**
@@ -9,6 +10,7 @@ import { useWebhook } from '@/stores/webhook';
  * arrived with the panel closed.
  */
 export function WebhookButton() {
+  const t = useI18n((s) => s.t);
   const panelOpen = useWebhook((s) => s.panelOpen);
   const armed = useWebhook((s) => s.armed);
   const status = useWebhook((s) => s.status);
@@ -20,7 +22,7 @@ export function WebhookButton() {
   return (
     <button
       type="button"
-      title="Webhook listener"
+      title={t.integrations.webhook.title}
       onClick={togglePanel}
       className={cn(
         'flex items-center gap-1.5 rounded-control border px-2.5 py-1 text-xs transition-colors',
@@ -34,7 +36,7 @@ export function WebhookButton() {
         aria-hidden
         className={cn('transition-colors', listening ? 'text-accent' : 'text-subtle')}
       />
-      <span>Webhook</span>
+      <span>{t.integrations.webhook.badge}</span>
       {unread > 0 && (
         <span className="font-mono text-[10px] tabular-nums text-accent">{unread}</span>
       )}

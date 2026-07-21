@@ -3,6 +3,7 @@ import { cn } from '@/design-system/cn';
 import { CaretDownIcon } from '@/design-system/icons';
 import { methodColor } from '@/design-system/MethodBadge';
 import { statusColor } from '@/design-system/StatusBadge';
+import { tr, useI18n } from '@/i18n';
 import type { HistoryEntry } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useHistory } from '@/stores/history';
@@ -10,9 +11,9 @@ import { useWorkspace } from '@/stores/workspace';
 
 function relativeTime(ts: number): string {
   const secs = Math.round((Date.now() - ts) / 1000);
-  if (secs < 60) return 'just now';
-  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
-  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
+  if (secs < 60) return tr().requests.history.justNow;
+  if (secs < 3600) return tr().requests.history.minutesAgo(Math.floor(secs / 60));
+  if (secs < 86400) return tr().requests.history.hoursAgo(Math.floor(secs / 3600));
   return new Date(ts).toLocaleDateString();
 }
 
@@ -23,6 +24,7 @@ export function HistoryMenu({
   requestId: string;
   onView: (entry: HistoryEntry) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const entries = useHistory((s) => s.byRequest[requestId]);
   const loadFor = useHistory((s) => s.loadFor);
   const [open, setOpen] = useState(false);
@@ -51,7 +53,7 @@ export function HistoryMenu({
         disabled={count === 0}
         className="flex items-center gap-1 rounded-control px-2 py-1 text-[11px] text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
       >
-        History
+        {t.requests.history.label}
         {count > 0 && <span className="text-subtle tabular-nums">{count}</span>}
         <span className="text-subtle">
           <CaretDownIcon size={9} aria-hidden />

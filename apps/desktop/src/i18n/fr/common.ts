@@ -1,0 +1,26 @@
+import type { Messages } from '../messages';
+
+export const common: Messages['common'] = {
+  add: 'Ajouter',
+  back: 'Retour',
+  cancel: 'Annuler',
+  close: 'Fermer',
+  confirm: 'Confirmer',
+  copied: 'Copié',
+  copy: 'Copier',
+  delete: 'Supprimer',
+  done: 'Terminé',
+  duplicate: 'Dupliquer',
+  enabled: 'Activé',
+  key: 'Clé',
+  loading: 'Chargement…',
+  name: 'Nom',
+  next: 'Suivant',
+  none: 'Aucun',
+  open: 'Ouvrir',
+  remove: 'Retirer',
+  rename: 'Renommer',
+  save: 'Enregistrer',
+  search: 'Rechercher',
+  value: 'Valeur',
+};

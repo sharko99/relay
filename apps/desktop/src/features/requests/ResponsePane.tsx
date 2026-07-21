@@ -3,18 +3,21 @@ import { openContextMenu } from '@/design-system/ContextMenu';
 import { cn } from '@/design-system/cn';
 import { CheckIcon as PhCheckIcon, CopyIcon as PhCopyIcon } from '@/design-system/icons';
 import { StatusBadge } from '@/design-system/StatusBadge';
+import { tr, useI18n } from '@/i18n';
 import type { HistoryEntry, HttpRequest, HttpResponse, KeyValue, ResponseBody } from '@/ipc';
 import { useToast } from '@/stores/toast';
 import { HistoryMenu } from './HistoryMenu';
 
-function formatBody(body: ResponseBody): { text: string; label: string; json: boolean } {
-  if (body === 'empty') return { text: '', label: 'No body', json: false };
-  if ('binary' in body) return { text: '', label: 'Binary response', json: false };
+type BodyKind = 'empty' | 'binary' | 'json' | 'text';
+
+function formatBody(body: ResponseBody): { text: string; kind: BodyKind } {
+  if (body === 'empty') return { text: '', kind: 'empty' };
+  if ('binary' in body) return { text: '', kind: 'binary' };
   const raw = body.text.text;
   try {
-    return { text: JSON.stringify(JSON.parse(raw), null, 2), label: 'JSON', json: true };
+    return { text: JSON.stringify(JSON.parse(raw), null, 2), kind: 'json' };
   } catch {
-    return { text: raw, label: 'Text', json: false };
+    return { text: raw, kind: 'text' };
   }
 }
 
@@ -91,6 +94,7 @@ export function ResponsePane({
   requestId: string;
   onRestore: (request: HttpRequest) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const [viewed, setViewed] = useState<HistoryEntry | null>(null);
   const [tab, setTab] = useState<'body' | 'headers'>('body');
 
@@ -116,13 +120,23 @@ export function ResponsePane({
         ? `data:${contentType};base64,${shown.body.binary.base64}`
         : null
       : null;
+  const kindLabels: Record<BodyKind, string> = {
+    empty: t.requests.response.noBody,
+    binary: t.requests.response.binary,
+    json: 'JSON',
+    text: t.requests.response.text,
+  };
   const bodyLabel =
-    body?.label === 'Binary response' && contentType
-      ? `Binary response · ${contentType}`
-      : body?.label;
+    body?.kind === 'binary' && contentType
+      ? `${t.requests.response.binary} · ${contentType}`
+      : body
+        ? kindLabels[body.kind]
+        : undefined;
   const rendered = useMemo(() => {
     if (!body?.text) return null;
-    return body.json && body.text.length <= HIGHLIGHT_LIMIT ? highlightJson(body.text) : body.text;
+    return body.kind === 'json' && body.text.length <= HIGHLIGHT_LIMIT
+      ? highlightJson(body.text)
+      : body.text;
   }, [body]);
 
   return (
@@ -131,20 +145,23 @@ export function ResponsePane({
         {shown ? (
           <>
             <StatusBadge status={shown.status} statusText={shown.statusText} />
-            <Metric label="time" value={`${Math.round(shown.timing.totalMs)} ms`} />
-            <Metric label="size" value={formatSize(shown.sizeBytes)} />
+            <Metric
+              label={t.requests.response.time}
+              value={`${Math.round(shown.timing.totalMs)} ms`}
+            />
+            <Metric label={t.requests.response.size} value={formatSize(shown.sizeBytes)} />
             <div className="ml-auto flex items-center gap-1">
               <TabButton active={tab === 'body'} onClick={() => setTab('body')}>
-                Body
+                {t.requests.response.body}
               </TabButton>
               <TabButton active={tab === 'headers'} onClick={() => setTab('headers')}>
-                Headers
+                {t.requests.response.headers}
               </TabButton>
             </div>
             <span className="font-mono text-[11px] text-subtle">{shown.httpVersion}</span>
           </>
         ) : (
-          <span className="text-xs text-subtle">Response</span>
+          <span className="text-xs text-subtle">{t.requests.response.title}</span>
         )}
         <div className={shown ? '' : 'ml-auto'}>
           <HistoryMenu requestId={requestId} onView={setViewed} />
@@ -154,21 +171,21 @@ export function ResponsePane({
       {viewed && (
         <div className="flex shrink-0 items-center gap-3 border-b border-border bg-accent-soft px-3 py-1.5 text-[11px]">
           <span className="text-accent">
-            Viewing saved response · {new Date(viewed.ts).toLocaleString()}
+            {t.requests.response.viewingSaved(new Date(viewed.ts).toLocaleString())}
           </span>
           <button
             type="button"
             onClick={() => onRestore(viewed.request)}
             className="ml-auto rounded-control px-2 py-0.5 text-muted hover:bg-surface-2 hover:text-fg"
           >
-            Restore request
+            {t.requests.response.restoreRequest}
           </button>
           <button
             type="button"
             onClick={() => setViewed(null)}
             className="rounded-control px-2 py-0.5 text-muted hover:bg-surface-2 hover:text-fg"
           >
-            Back to latest
+            {t.requests.response.backToLatest}
           </button>
         </div>
       )}
@@ -182,14 +199,14 @@ export function ResponsePane({
             ...(selection
               ? [
                   {
-                    label: 'Copy selection',
+                    label: t.requests.response.copySelection,
                     hint: '⌘C',
                     run: () => void navigator.clipboard.writeText(selection),
                   },
                 ]
               : []),
             {
-              label: 'Copy response body',
+              label: t.requests.response.copyBody,
               run: () => void navigator.clipboard.writeText(body.text),
             },
           ]);
@@ -197,16 +214,19 @@ export function ResponsePane({
       >
         {!sending && tab === 'body' && body?.text && <CopyButton text={body.text} />}
         <div className="h-full overflow-auto">
-          {sending && <Centered>Sending request…</Centered>}
+          {sending && <Centered>{t.requests.response.sending}</Centered>}
           {!sending && error && !viewed && (
             <div className="m-3 rounded-card border border-status-server-error/30 bg-status-server-error/5 p-3">
               <p className="font-mono text-xs text-status-server-error">{error}</p>
             </div>
           )}
-          {!sending && !error && !shown && stopped && <Centered>Stopped.</Centered>}
+          {!sending && !error && !shown && stopped && (
+            <Centered>{t.requests.response.stopped}</Centered>
+          )}
           {!sending && !error && !shown && !stopped && (
             <Centered>
-              Press <Kbd>⌘↵</Kbd> to send
+              {t.requests.response.pressToSendBefore} <Kbd>⌘↵</Kbd>{' '}
+              {t.requests.response.pressToSendAfter}
             </Centered>
           )}
           {!sending && shown && tab === 'headers' && <HeadersList headers={shown.headers} />}
@@ -214,7 +234,7 @@ export function ResponsePane({
             <div className="flex justify-center p-3">
               <img
                 src={imageSrc}
-                alt="Response body"
+                alt={t.requests.response.imageAlt}
                 className="max-w-full rounded-control border border-border"
               />
             </div>
@@ -258,6 +278,7 @@ function TabButton({
 
 /** Response headers, one copy-on-click row per header. */
 function HeadersList({ headers }: { headers: KeyValue[] }) {
+  const t = useI18n((s) => s.t);
   return (
     <div className="flex flex-col p-2 font-mono text-[11.5px]">
       {headers.map((h, i) => (
@@ -265,10 +286,12 @@ function HeadersList({ headers }: { headers: KeyValue[] }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: headers can repeat
           key={`${h.name}-${i}`}
           type="button"
-          title="Copy value"
+          title={t.requests.response.copyValue}
           onClick={() => {
             void navigator.clipboard.writeText(h.value).catch(() => {});
-            useToast.getState().show({ message: `${h.name} copied` }, { durationMs: 2500 });
+            useToast
+              .getState()
+              .show({ message: tr().requests.response.headerCopied(h.name) }, { durationMs: 2500 });
           }}
           className="flex items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-accent-soft"
         >
@@ -281,11 +304,12 @@ function HeadersList({ headers }: { headers: KeyValue[] }) {
 }
 
 function CopyButton({ text }: { text: string }) {
+  const t = useI18n((s) => s.t);
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      title="Copy response"
+      title={t.requests.response.copyResponse}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);

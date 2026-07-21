@@ -1,4 +1,5 @@
 import type { RefPeekResult } from '@/design-system/RefPeek';
+import { tr } from '@/i18n';
 import type { RoutineConfig, RunReport, Step, StepRunRecord } from '@/ipc';
 import { slugify } from './conditions';
 import { flattenSteps } from './ops';
@@ -30,7 +31,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
 
   if (path.startsWith('$.')) {
     const last = outcomes.at(-1);
-    if (!last) return { kind: 'pending', note: 'No request has run yet' };
+    if (!last) return { kind: 'pending', note: tr().routines.peek.noRequestRun };
     return peekRef(`${last.slug}.body.${path.slice(2)}`, ctx);
   }
 
@@ -45,7 +46,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
     const value = fromRecord(rec, segs.slice(1));
     return value === undefined
       ? { kind: 'unknown' }
-      : { kind: 'value', source: 'run', value, note: 'from the last run' };
+      : { kind: 'value', source: 'run', value, note: tr().routines.peek.fromLastRun };
   }
 
   // 1b · Subroutine outputs by slug — its child's vars + final response.
@@ -57,7 +58,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
       const obj = JSON.parse(sub.outputs) as unknown;
       const value = segs.length === 1 ? obj : digJson(obj, segs.slice(1));
       if (value !== undefined) {
-        return { kind: 'value', source: 'run', value, note: 'from the last run' };
+        return { kind: 'value', source: 'run', value, note: tr().routines.peek.fromLastRun };
       }
     } catch {
       // Malformed outputs — fall through to the other resolvers.
@@ -79,7 +80,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
     const value = segs.length === 1 ? varValue : digJson(varValue, segs.slice(1));
     return value === undefined
       ? { kind: 'unknown' }
-      : { kind: 'value', source: 'var', value, note: 'extracted in the last run' };
+      : { kind: 'value', source: 'var', value, note: tr().routines.peek.extractedLastRun };
   }
 
   // 3 · Routine inputs (defaults — a run may override them later).
@@ -87,7 +88,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
     const inputs = (ctx.config?.inputs ?? []).filter((i) => i.name.trim() !== '');
     if (segs.length === 1) {
       const all = Object.fromEntries(inputs.map((i) => [i.name.trim(), i.default ?? null]));
-      return { kind: 'value', source: 'input', value: all, note: 'input defaults' };
+      return { kind: 'value', source: 'input', value: all, note: tr().routines.peek.inputDefaults };
     }
     const input = inputs.find((i) => i.name.trim() === segs[1]);
     if (input && segs.length === 2) {
@@ -95,7 +96,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
         kind: 'value',
         source: 'input',
         value: input.default ?? null,
-        note: 'input default',
+        note: tr().routines.peek.inputDefault,
       };
     }
     return { kind: 'unknown' };
@@ -110,7 +111,7 @@ export function peekRef(raw: string, ctx: PeekContext): RefPeekResult {
         kind: 'value',
         source: 'vault',
         value: hit.value,
-        note: hit.variant ? `vault · ${hit.variant}` : 'vault',
+        note: hit.variant ? tr().routines.peek.vaultVariant(hit.variant) : tr().routines.peek.vault,
       };
     }
   }
@@ -183,16 +184,16 @@ function pendingProducer(steps: Step[], head: string): RefPeekResult | null {
   const h = head.toLowerCase();
   for (const s of flattenSteps(steps)) {
     if ((s.kind === 'request' || s.kind === 'subroutine') && slugify(s.name).toLowerCase() === h) {
-      return { kind: 'pending', note: `“${s.name}” hasn't run yet` };
+      return { kind: 'pending', note: tr().routines.peek.hasntRun(s.name) };
     }
     if (s.kind === 'extract' && s.captures.some((c) => c.var.trim().toLowerCase() === h)) {
-      return { kind: 'pending', note: `“${s.name}” hasn't run yet` };
+      return { kind: 'pending', note: tr().routines.peek.hasntRun(s.name) };
     }
     if (s.kind === 'select' && s.capture.trim().toLowerCase() === h) {
-      return { kind: 'pending', note: `“${s.name}” hasn't run yet` };
+      return { kind: 'pending', note: tr().routines.peek.hasntRun(s.name) };
     }
     if (s.kind === 'prompt' && s.var.trim().toLowerCase() === h) {
-      return { kind: 'pending', note: `“${s.name}” hasn't run yet` };
+      return { kind: 'pending', note: tr().routines.peek.hasntRun(s.name) };
     }
   }
   return null;

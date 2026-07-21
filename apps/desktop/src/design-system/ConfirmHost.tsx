@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useI18n } from '@/i18n';
 import { useConfirm } from '@/stores/confirm';
 import { cn } from './cn';
 import { OverlayModal } from './OverlayModal';
@@ -9,6 +10,7 @@ import { OverlayModal } from './OverlayModal';
  * button is auto-focused so Enter confirms. Mount once, near ToastHost.
  */
 export function ConfirmHost() {
+  const t = useI18n((s) => s.t);
   const pending = useConfirm((s) => s.pending);
   const resolve = useConfirm((s) => s.resolve);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -37,7 +39,7 @@ export function ConfirmHost() {
             onClick={() => resolve(false)}
             className="rounded-control border border-border px-3 py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-fg"
           >
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             ref={confirmRef}
@@ -50,7 +52,7 @@ export function ConfirmHost() {
                 : 'bg-accent text-accent-fg hover:opacity-90',
             )}
           >
-            {pending.confirmLabel ?? 'Confirm'}
+            {pending.confirmLabel ?? t.common.confirm}
           </button>
         </div>
       </div>

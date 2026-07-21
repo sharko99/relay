@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/styles/globals.css';
 import { App } from '@/App';
+import { useI18n } from '@/i18n';
 import { useUI } from '@/stores/ui';
 import { useWorkspace } from '@/stores/workspace';
 import { SCENE_ORDER, SCENES } from './scenes';
@@ -135,4 +136,5 @@ window.__promo = {
 };
 
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<PromoShot />);
+// Resolve the mocked locale (?locale=fr) exactly like src/main.tsx does.
+if (root) void useI18n.getState().init().finally(() => createRoot(root).render(<PromoShot />));

@@ -1,42 +1,46 @@
+import { useI18n } from '@/i18n';
 import { Section, TabBody } from './settingsChrome';
 
 // A reference of the app-level shortcuts (the same ones the command palette
 // teaches). Grouped for scanning; not user-editable yet.
-const GROUPS: { name: string; items: [string, string][] }[] = [
-  {
-    name: 'General',
-    items: [
-      ['Command palette', '⌘K'],
-      ['Settings', '⌘,'],
-      ['New request', '⌘N'],
-      ['Send request', '⌘↵'],
-      ['Stop request', '⌘.'],
-      ['Reload from disk', '⌘R'],
-      ['Undo / Redo', '⌘Z / ⇧⌘Z'],
-    ],
-  },
-  {
-    name: 'Selection',
-    items: [
-      ['Duplicate', '⌘D'],
-      ['Delete', '⌘⌫'],
-      ['Copy / Paste', '⌘C / ⌘V'],
-      ['Select response body', '⌘A'],
-    ],
-  },
-  {
-    name: 'Routines',
-    items: [
-      ['Find & replace', '⌘F'],
-      ['Cancel run', 'Esc'],
-    ],
-  },
-];
 
 export function ShortcutsTab() {
+  const t = useI18n((s) => s.t);
+  const s = t.preferences.shortcuts;
+  const groups: { name: string; items: [string, string][] }[] = [
+    {
+      name: s.groupGeneral,
+      items: [
+        [s.commandPalette, '⌘K'],
+        [s.settings, '⌘,'],
+        [s.newRequest, '⌘N'],
+        [s.sendRequest, '⌘↵'],
+        [s.stopRequest, '⌘.'],
+        [s.reloadFromDisk, '⌘R'],
+        [s.undoRedo, '⌘Z / ⇧⌘Z'],
+      ],
+    },
+    {
+      name: s.groupSelection,
+      items: [
+        [t.common.duplicate, '⌘D'],
+        [t.common.delete, '⌘⌫'],
+        [s.copyPaste, '⌘C / ⌘V'],
+        [s.selectResponseBody, '⌘A'],
+      ],
+    },
+    {
+      name: s.groupRoutines,
+      items: [
+        [s.findReplace, '⌘F'],
+        [s.cancelRun, 'Esc'],
+      ],
+    },
+  ];
+
   return (
     <TabBody>
-      {GROUPS.map((group) => (
+      {groups.map((group) => (
         <Section key={group.name} title={group.name}>
           <div className="divide-y divide-border/60">
             {group.items.map(([label, keys]) => (

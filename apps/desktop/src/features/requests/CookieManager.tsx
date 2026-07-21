@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { XIcon } from '@/design-system/icons';
 import { OverlayModal } from '@/design-system/OverlayModal';
+import { tr, useI18n } from '@/i18n';
 import type { CookieInfo } from '@/ipc';
 import { commands } from '@/ipc';
 import { useUI } from '@/stores/ui';
@@ -19,10 +20,11 @@ function groupByDomain(cookies: CookieInfo[]): [string, CookieInfo[]][] {
 }
 
 function expiryLabel(expires: number | null): string {
-  return expires == null ? 'Session' : new Date(expires).toLocaleString();
+  return expires == null ? tr().requests.cookies.session : new Date(expires).toLocaleString();
 }
 
 export function CookieManager() {
+  const t = useI18n((s) => s.t);
   const closeCookies = useUI((s) => s.closeCookies);
   const [cookies, setCookies] = useState<CookieInfo[]>([]);
 
@@ -51,8 +53,8 @@ export function CookieManager() {
       panelClassName="flex h-full max-h-[560px] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-border bg-surface shadow-pop"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
-        <span className="text-sm font-semibold text-fg">Cookies</span>
-        <span className="text-[11px] text-subtle">Session only</span>
+        <span className="text-sm font-semibold text-fg">{t.requests.cookies.title}</span>
+        <span className="text-[11px] text-subtle">{t.requests.cookies.sessionOnly}</span>
         <div className="ml-auto flex items-center gap-2">
           {cookies.length > 0 && (
             <button
@@ -60,7 +62,7 @@ export function CookieManager() {
               onClick={() => void clearAll()}
               className="rounded-control px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-status-server-error"
             >
-              Clear all
+              {t.requests.cookies.clearAll}
             </button>
           )}
           <button
@@ -75,7 +77,7 @@ export function CookieManager() {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {cookies.length === 0 ? (
-          <p className="pt-16 text-center text-xs text-subtle">No cookies yet.</p>
+          <p className="pt-16 text-center text-xs text-subtle">{t.requests.cookies.empty}</p>
         ) : (
           groupByDomain(cookies).map(([domain, list]) => (
             <section key={domain} className="pb-4">
@@ -98,7 +100,7 @@ export function CookieManager() {
                     </span>
                     <button
                       type="button"
-                      title="Delete cookie"
+                      title={t.requests.cookies.deleteCookie}
                       onClick={() => void remove(cookie)}
                       className="shrink-0 self-center text-subtle opacity-0 transition-opacity hover:text-status-server-error group-hover:opacity-100"
                     >

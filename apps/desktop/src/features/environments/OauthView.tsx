@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cn } from '@/design-system/cn';
+import { useI18n } from '@/i18n';
 import type { OauthConfig, OauthStatus, Vault } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useToast } from '@/stores/toast';
@@ -30,6 +31,7 @@ export function OauthView({
   vault: Vault;
   onChange: (vault: Vault) => void;
 }) {
+  const t = useI18n((s) => s.t);
   const config = vault.oauth ?? null;
   const patch = (next: Partial<OauthConfig>) =>
     onChange({ ...vault, oauth: { ...(config ?? BLANK), ...next } });
@@ -37,15 +39,13 @@ export function OauthView({
   if (!config) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-        <p className="max-w-md text-xs text-muted">
-          Configure an OAuth2 provider to fetch tokens per environment.
-        </p>
+        <p className="max-w-md text-xs text-muted">{t.vaults.oauth.intro}</p>
         <button
           type="button"
           onClick={() => onChange({ ...vault, oauth: BLANK })}
           className="rounded-control bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90"
         >
-          Configure OAuth2
+          {t.vaults.oauth.configure}
         </button>
       </div>
     );
@@ -55,12 +55,12 @@ export function OauthView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-      <Field label="Flow">
+      <Field label={t.vaults.oauth.flow}>
         <div className="flex gap-1">
           {(
             [
-              ['authorizationCode', 'Authorization Code'],
-              ['clientCredentials', 'Client Credentials'],
+              ['authorizationCode', t.vaults.oauth.flowAuthorizationCode],
+              ['clientCredentials', t.vaults.oauth.flowClientCredentials],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -81,7 +81,7 @@ export function OauthView({
       </Field>
 
       {isAuthCode && (
-        <Field label="Authorization URL">
+        <Field label={t.vaults.oauth.authUrl}>
           <Text
             value={config.authUrl ?? ''}
             onChange={(authUrl) => patch({ authUrl })}
@@ -89,21 +89,21 @@ export function OauthView({
           />
         </Field>
       )}
-      <Field label="Token URL">
+      <Field label={t.vaults.oauth.tokenUrl}>
         <Text
           value={config.tokenUrl}
           onChange={(tokenUrl) => patch({ tokenUrl })}
           placeholder="https://auth.example.com/oauth/token"
         />
       </Field>
-      <Field label="Client ID">
+      <Field label={t.vaults.oauth.clientId}>
         <Text
           value={config.clientId ?? ''}
           onChange={(clientId) => patch({ clientId })}
-          placeholder="client id"
+          placeholder={t.vaults.oauth.clientIdPlaceholder}
         />
       </Field>
-      <Field label="Scopes" hint="space-separated">
+      <Field label={t.vaults.oauth.scopes} hint={t.vaults.oauth.scopesHint}>
         <Text
           value={(config.scopes ?? []).join(' ')}
           onChange={(text) => patch({ scopes: text.split(/\s+/).filter(Boolean) })}
@@ -111,7 +111,7 @@ export function OauthView({
         />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Token key" hint="requests use {{…}}">
+        <Field label={t.vaults.oauth.tokenKeyLabel} hint={t.vaults.oauth.tokenKeyHint}>
           <Text
             value={config.tokenKey ?? 'token'}
             onChange={(tokenKey) => patch({ tokenKey })}
@@ -119,7 +119,10 @@ export function OauthView({
             mono
           />
         </Field>
-        <Field label="Client secret key" hint="vault secret, optional">
+        <Field
+          label={t.vaults.oauth.clientSecretKeyLabel}
+          hint={t.vaults.oauth.clientSecretKeyHint}
+        >
           <Text
             value={config.clientSecretKey ?? ''}
             onChange={(v) => patch({ clientSecretKey: v || null })}
@@ -129,7 +132,7 @@ export function OauthView({
         </Field>
       </div>
       {isAuthCode && (
-        <Field label="Redirect port" hint="fixed only if the provider requires it">
+        <Field label={t.vaults.oauth.redirectPort} hint={t.vaults.oauth.redirectPortHint}>
           <Text
             value={config.redirectPort != null ? String(config.redirectPort) : ''}
             onChange={(v) => {
@@ -138,7 +141,7 @@ export function OauthView({
                 redirectPort: v.trim() && Number.isInteger(n) && n > 0 && n < 65536 ? n : null,
               });
             }}
-            placeholder="random"
+            placeholder={t.vaults.oauth.randomPlaceholder}
             mono
           />
         </Field>
@@ -159,6 +162,7 @@ function TokenStatus({
   vault: Vault;
   flow: string;
 }) {
+  const t = useI18n((s) => s.t);
   const activeVariantId = useVaults((s) => s.activeVariantId);
   const activeVaultPath = useVaults((s) => s.activeVaultPath);
   // The token is variant-scoped; act on the active variant, else the default.
@@ -186,7 +190,7 @@ function TokenStatus({
     setBusy(true);
     try {
       unwrap(await commands.oauthBegin(vaultPath, variantId));
-      useToast.getState().show({ message: `Signed in · ${variantName}` });
+      useToast.getState().show({ message: t.vaults.oauth.signedInToast(variantName) });
     } catch (e) {
       useToast.getState().show({ message: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -204,11 +208,11 @@ function TokenStatus({
   const label =
     status?.state === 'valid'
       ? status.expiresAt
-        ? `Signed in · expires ${new Date(status.expiresAt).toLocaleTimeString()}`
-        : 'Signed in'
+        ? t.vaults.oauth.signedInExpires(new Date(status.expiresAt).toLocaleTimeString())
+        : t.vaults.oauth.signedIn
       : status?.state === 'expired'
-        ? 'Expired, refreshes on next send'
-        : 'Not signed in';
+        ? t.vaults.oauth.expired
+        : t.vaults.oauth.notSignedIn;
 
   return (
     <div className="mt-1 flex items-center gap-3 border-t border-border pt-4">
@@ -223,7 +227,7 @@ function TokenStatus({
             onClick={() => void signOut()}
             className="rounded-control px-2.5 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg"
           >
-            Sign out
+            {t.vaults.oauth.signOut}
           </button>
         )}
         {busy && flow === 'authorizationCode' ? (
@@ -232,7 +236,7 @@ function TokenStatus({
             onClick={() => void commands.oauthCancel()}
             className="rounded-control border border-border bg-surface-2 px-3 py-1 text-xs font-medium text-fg hover:border-border-strong"
           >
-            Cancel
+            {t.common.cancel}
           </button>
         ) : (
           <button
@@ -241,7 +245,7 @@ function TokenStatus({
             onClick={() => void getToken()}
             className="rounded-control bg-accent px-3 py-1 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
           >
-            {busy ? 'Waiting…' : 'Get token'}
+            {busy ? t.vaults.oauth.waiting : t.vaults.oauth.getToken}
           </button>
         )}
       </div>

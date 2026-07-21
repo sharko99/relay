@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { tr } from '@/i18n';
 import type { HttpRequest, TreeNode } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
 import { useUI } from '@/stores/ui';
@@ -6,21 +7,8 @@ import { useWorkspace } from '@/stores/workspace';
 
 // Auto-naming: when a request is still "Untitled" and its URL settles into
 // something complete, ask the on-device model for a name. The sidebar shows a
-// pulsating verb while the model thinks, then reveals the result.
-
-/** Shown in place of the name while generating — one at random per run. */
-const VERBS = [
-  'Naming',
-  'Thinking',
-  'Pondering',
-  'Musing',
-  'Brewing',
-  'Conjuring',
-  'Divining',
-  'Christening',
-  'Percolating',
-  'Riffing',
-];
+// pulsating verb while the model thinks, then reveals the result. The verbs
+// live in the dictionary (requests.autoName.verbs).
 
 interface AutoNameState {
   /** Tree path of the request being named, if a run is in flight. */
@@ -28,11 +16,12 @@ interface AutoNameState {
   verb: string;
 }
 
-export const useAutoName = create<AutoNameState>(() => ({ path: null, verb: VERBS[0] }));
+export const useAutoName = create<AutoNameState>(() => ({ path: null, verb: '' }));
 
 /** A working verb at random — shared by every auto-naming surface. */
 export function pickVerb(): string {
-  return VERBS[Math.floor(Math.random() * VERBS.length)];
+  const verbs = tr().requests.autoName.verbs;
+  return verbs[Math.floor(Math.random() * verbs.length)];
 }
 
 /** One shot per (request, url): a failed or rejected suggestion stays quiet. */

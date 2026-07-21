@@ -1,27 +1,25 @@
+import { tr } from '@/i18n';
 import type { Combinator, Condition, Rule, RuleOp, RunReport, Step } from '@/ipc';
 
 // Shared condition vocabulary: operators, combinators, and how rule sides are
-// read at run time (literal vs value path).
+// read at run time (literal vs value path). Operator/combinator ids are data;
+// their display labels live in the dictionary (`routines.conditions`).
 
-export const OPS: { id: RuleOp; label: string }[] = [
-  { id: 'eq', label: '==' },
-  { id: 'ne', label: '!=' },
-  { id: 'gt', label: '>' },
-  { id: 'gte', label: '>=' },
-  { id: 'lt', label: '<' },
-  { id: 'lte', label: '<=' },
-  { id: 'contains', label: 'contains' },
-  { id: 'exists', label: 'exists' },
-  { id: 'notExists', label: 'not exists' },
+export const OPS: readonly RuleOp[] = [
+  'eq',
+  'ne',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'contains',
+  'exists',
+  'notExists',
 ];
 
 export const NO_RIGHT: readonly RuleOp[] = ['exists', 'notExists'];
 
-export const COMBINATORS: { id: Combinator; hint: string }[] = [
-  { id: 'and', hint: 'all rules must pass' },
-  { id: 'or', hint: 'any rule may pass' },
-  { id: 'xor', hint: 'exactly one rule passes' },
-];
+export const COMBINATORS: readonly Combinator[] = ['and', 'or', 'xor'];
 
 export const EMPTY_CONDITION: Condition = { combinator: 'and', rules: [] };
 
@@ -30,7 +28,7 @@ export function condOf(step: Extract<Step, { kind: 'condition' | 'assert' }>): C
 }
 
 export function opLabel(op: RuleOp): string {
-  return OPS.find((o) => o.id === op)?.label ?? op;
+  return tr().routines.conditions.ops[op];
 }
 
 export function ruleText(rule: Rule): string {

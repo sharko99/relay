@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { captureToRequest } from '@/features/webhook/captureUtils';
+import { tr } from '@/i18n';
 import { commands, unwrap, type WebhookCapture, type WebhookConnState } from '@/ipc';
 import { useGuides } from './guides';
 import { useToast } from './toast';
@@ -150,7 +151,7 @@ export const useWebhook = create<WebhookState>((set, get) => ({
       const url = unwrap(await commands.webhookRegenerate(root));
       set({ url });
       if (wasArmed) await commands.webhookArm(root, url);
-      useToast.getState().show({ message: 'New webhook URL' });
+      useToast.getState().show({ message: tr().integrations.webhook.newUrlToast });
     } catch (e) {
       set({ status: 'error', statusMessage: e instanceof Error ? e.message : String(e) });
     }

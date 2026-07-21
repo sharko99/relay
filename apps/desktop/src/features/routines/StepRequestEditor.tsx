@@ -6,6 +6,7 @@ import { importCurlText, isCurlCommand } from '@/features/requests/importCurl';
 import { RequestTabs } from '@/features/requests/RequestTabs';
 import { mergeParamsFromUrl } from '@/features/requests/urlParams';
 import { offerVaultRefs, stepRequestTarget } from '@/features/requests/vaultify';
+import { useI18n } from '@/i18n';
 import type { HttpRequest, Step } from '@/ipc';
 
 // Full-width request editor for a routine step — the same Params/Headers/
@@ -23,6 +24,7 @@ export function StepRequestEditor({
   onChange: (request: HttpRequest) => void;
   onClose: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   return (
     <OverlayModal
       onClose={onClose}
@@ -30,13 +32,11 @@ export function StepRequestEditor({
     >
       <header className="flex shrink-0 items-center gap-2.5 border-b border-border px-4 py-2.5">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{step.name}</span>
-        <span className="font-mono text-[10.5px] text-subtle">
-          {'{{'}…{'}}'} references resolve at run time
-        </span>
+        <span className="font-mono text-[10.5px] text-subtle">{t.routines.editor.refsHint}</span>
         <button
           type="button"
           onClick={onClose}
-          title="Close  esc"
+          title={t.routines.closeEsc}
           className="rounded-control px-2 py-0.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
         >
           <XIcon size={13} aria-hidden />
@@ -52,7 +52,7 @@ export function StepRequestEditor({
           value={step.request.url}
           spellCheck={false}
           autoComplete="off"
-          placeholder="https://… or {{baseUrl}}/… or paste a curl command"
+          placeholder={t.routines.editor.urlPlaceholder}
           extraSuggestions={suggestions}
           onChange={(url) =>
             onChange({

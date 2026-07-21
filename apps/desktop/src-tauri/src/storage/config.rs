@@ -23,6 +23,9 @@ pub struct AppConfig {
     pub recent: Vec<String>,
     /// The workspace to reopen on launch, if any.
     pub last: Option<String>,
+    /// UI language tag ("en", "fr"). None until the user picks one (or the
+    /// frontend persists its system-locale detection on first run).
+    pub language: Option<String>,
 }
 
 /// `<config-dir>/Relay/config.json`.

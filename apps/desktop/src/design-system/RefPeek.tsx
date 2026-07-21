@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, CopyIcon, LockSimpleIcon } from '@/design-system/icons';
+import { useI18n } from '@/i18n';
 import { cn } from './cn';
 
 // The ⌘-click "peek" card: shows what a `{{reference}}` resolves to right
@@ -15,13 +16,6 @@ export type RefPeekResult =
   | { kind: 'secret' }
   | { kind: 'pending'; note: string }
   | { kind: 'unknown' };
-
-const SOURCE_BADGE: Record<'run' | 'var' | 'input' | 'vault', string> = {
-  run: 'step',
-  var: 'extract',
-  input: 'input',
-  vault: 'vault',
-};
 
 /** Render a resolved value the way the engine would substitute it. */
 function displayText(value: unknown): string {
@@ -45,6 +39,7 @@ export function RefPeekPopover({
   /** Fetch a secret's value on explicit request; enables the Reveal button. */
   onReveal?: (path: string) => Promise<string | null>;
 }) {
+  const t = useI18n((s) => s.t);
   const cardRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   // Revealed value lives only in this card's state; it dies when the card
@@ -100,6 +95,13 @@ export function RefPeekPopover({
     window.setTimeout(() => setCopied(false), 1200);
   };
 
+  const sourceBadge: Record<'run' | 'var' | 'input' | 'vault', string> = {
+    run: t.requests.refs.badgeStep,
+    var: t.requests.refs.badgeExtract,
+    input: t.requests.refs.badgeInput,
+    vault: t.requests.refs.badgeVault,
+  };
+
   const WIDTH = 300;
   const left = Math.max(8, Math.min(anchor.left, window.innerWidth - WIDTH - 8));
   const style: React.CSSProperties =
@@ -125,13 +127,13 @@ export function RefPeekPopover({
               result.source === 'vault' ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-subtle',
             )}
           >
-            {SOURCE_BADGE[result.source]}
+            {sourceBadge[result.source]}
           </span>
         )}
         {copyTarget != null && (
           <button
             type="button"
-            title="Copy value"
+            title={t.requests.refs.copyValue}
             onClick={copy}
             className="shrink-0 rounded-control p-1 text-muted hover:bg-surface-2 hover:text-fg"
           >
@@ -147,7 +149,11 @@ export function RefPeekPopover({
       {result.kind === 'value' && (
         <>
           <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-all px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg">
-            {text === '' ? <span className="italic text-subtle">empty string</span> : text}
+            {text === '' ? (
+              <span className="italic text-subtle">{t.requests.refs.emptyString}</span>
+            ) : (
+              text
+            )}
           </pre>
           {result.note && (
             <p className="border-t border-border px-2.5 py-1 text-[9.5px] text-subtle">
@@ -160,12 +166,16 @@ export function RefPeekPopover({
       {result.kind === 'secret' &&
         (revealed != null ? (
           <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-all px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg">
-            {revealed === '' ? <span className="italic text-subtle">empty string</span> : revealed}
+            {revealed === '' ? (
+              <span className="italic text-subtle">{t.requests.refs.emptyString}</span>
+            ) : (
+              revealed
+            )}
           </pre>
         ) : (
           <div className="flex items-center gap-1.5 px-2.5 py-2 text-[11px] text-muted">
             <LockSimpleIcon size={12} aria-hidden className="shrink-0 text-subtle" />
-            <span className="min-w-0 flex-1">Secret, resolved at send time.</span>
+            <span className="min-w-0 flex-1">{t.requests.refs.secret}</span>
             {onReveal && (
               <button
                 type="button"
@@ -173,7 +183,7 @@ export function RefPeekPopover({
                 disabled={revealing}
                 className="shrink-0 rounded-control px-1.5 py-0.5 text-[10.5px] font-medium text-accent hover:bg-accent-soft disabled:opacity-50"
               >
-                {revealing ? 'Revealing…' : 'Reveal'}
+                {revealing ? t.requests.refs.revealing : t.requests.refs.reveal}
               </button>
             )}
           </div>
@@ -184,7 +194,7 @@ export function RefPeekPopover({
       )}
 
       {result.kind === 'unknown' && (
-        <p className="px-2.5 py-2 text-[11px] text-muted">Nothing resolves this reference.</p>
+        <p className="px-2.5 py-2 text-[11px] text-muted">{t.requests.refs.unresolved}</p>
       )}
     </div>,
     document.body,

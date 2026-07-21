@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { tr } from '@/i18n';
 import type {
   McpResource,
   McpServeConfig,
@@ -71,7 +72,7 @@ export const useMcp = create<McpState>((set, get) => ({
         serveRunning = true;
       } catch (e) {
         useToast.getState().show({
-          message: `MCP server failed to start: ${e instanceof Error ? e.message : String(e)}`,
+          message: tr().integrations.mcp.serveFailed(e instanceof Error ? e.message : String(e)),
         });
       }
     } else {
@@ -90,7 +91,7 @@ export const useMcp = create<McpState>((set, get) => ({
   addServer: async () => {
     const server: McpServerConfig = {
       id: uid(),
-      name: 'New server',
+      name: tr().integrations.mcp.newServerName,
       command: 'npx',
       args: [],
       env: [],
@@ -160,7 +161,7 @@ export const useMcp = create<McpState>((set, get) => ({
     } catch (e) {
       set({ serve, serveRunning: false });
       useToast.getState().show({
-        message: `MCP server failed to start: ${e instanceof Error ? e.message : String(e)}`,
+        message: tr().integrations.mcp.serveFailed(e instanceof Error ? e.message : String(e)),
       });
     }
   },

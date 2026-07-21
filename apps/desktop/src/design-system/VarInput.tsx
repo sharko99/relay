@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useI18n } from '@/i18n';
 import { peekActiveRef } from '@/stores/refPeek';
 import {
   addKeyToActiveVault,
@@ -48,6 +49,7 @@ export function VarInput({
   className?: string;
   inputClassName?: string;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>) {
+  const t = useI18n((s) => s.t);
   const inputRef = useRef<HTMLInputElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
   const [completion, setCompletion] = useState<{ from: number; query: string } | null>(null);
@@ -290,7 +292,7 @@ export function VarInput({
                       : 'bg-surface-3 text-subtle',
                   )}
                 >
-                  {vaultKeys.includes(key) ? 'vault' : 'step'}
+                  {vaultKeys.includes(key) ? t.requests.refs.badgeVault : t.requests.refs.badgeStep}
                 </span>
               </button>
             ))}
@@ -306,9 +308,7 @@ export function VarInput({
             type="button"
             data-varinput
             title={
-              existingKey
-                ? `The selection matches this vault key's value; replace it with {{${existingKey}}}`
-                : 'Store the selection in the vault and reference it'
+              existingKey ? t.requests.refs.swapTitle(existingKey) : t.requests.refs.extractTitle
             }
             style={chipStyle}
             onMouseDown={(e) => {
@@ -324,7 +324,7 @@ export function VarInput({
             }}
             className="fixed z-50 flex items-center gap-1 rounded-pill border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-accent shadow-pop transition-colors hover:border-accent"
           >
-            {existingKey ? `to {{${existingKey}}}` : '{{ }} to vault'}
+            {existingKey ? t.requests.refs.toExisting(existingKey) : t.requests.refs.extractChip}
           </button>,
           document.body,
         )}
@@ -347,7 +347,7 @@ export function VarInput({
                 autoFocus
                 value={extracting}
                 spellCheck={false}
-                placeholder="key_name"
+                placeholder={t.requests.refs.keyPlaceholder}
                 onChange={(e) => setExtracting(suggestKeyName(e.target.value) || '')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void confirmExtract();
@@ -363,11 +363,11 @@ export function VarInput({
                 }}
                 className="shrink-0 rounded-control bg-accent px-2 py-1 text-[11px] font-medium text-accent-fg hover:opacity-90"
               >
-                Save
+                {t.common.save}
               </button>
             </div>
             <p className="mt-1.5 text-[10px] text-subtle">
-              Saved to the active vault · replaces the selection with{' '}
+              {t.requests.refs.savedNote}{' '}
               <span className="font-mono">{`{{${extracting || '…'}}}`}</span>
             </p>
           </div>,

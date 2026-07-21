@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { CaretDownIcon, CaretRightIcon } from '@/design-system/icons';
+import { useI18n } from '@/i18n';
 
 // A compact JSON tree where every row is a click-to-copy reference: clicking
 // `access_token` under the `login` step copies `{{login.body.access_token}}`.
@@ -27,6 +28,7 @@ function Row({
   depth: number;
   cfg: TreeConfig;
 }) {
+  const t = useI18n((s) => s.t);
   const [open, setOpen] = useState(depth < cfg.openDepth);
   const isBranch = value !== null && typeof value === 'object';
 
@@ -34,7 +36,7 @@ function Row({
     return (
       <button
         type="button"
-        title={`Copy {{${path}}}`}
+        title={t.routines.copyRefTitle(path)}
         onClick={() => cfg.onCopy(path)}
         style={{ paddingLeft: depth * 12 }}
         className="flex w-full items-baseline gap-1.5 rounded px-1 py-px text-left hover:bg-accent-soft"
@@ -85,7 +87,7 @@ function Row({
           ))}
           {all.length > cap && (
             <p style={{ paddingLeft: (depth + 1) * 12 }} className="px-1 py-px italic text-subtle">
-              … {all.length - cap} more
+              {t.routines.tree.more(all.length - cap)}
             </p>
           )}
         </>

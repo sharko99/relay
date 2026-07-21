@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/design-system/cn';
 import { OverlayModal } from '@/design-system/OverlayModal';
 import { editorLabel, installedEditors } from '@/features/shell/editors';
+import { useI18n } from '@/i18n';
 import { commands, unwrap } from '@/ipc';
 import { useConfirm } from '@/stores/confirm';
 import type { ExportCodeTarget } from '@/stores/exportCode';
@@ -29,6 +30,7 @@ export function ExportCodeDialog() {
 }
 
 function Dialog({ target }: { target: ExportCodeTarget }) {
+  const t = useI18n((s) => s.t);
   const closeDialog = useExportCode((s) => s.closeDialog);
   const [state, setState] = useState<{ source: ExportSource; ir: BundleIR } | null>(null);
   const [flavor, setFlavor] = useState<EmitOptions['flavor']>('ts');
@@ -89,9 +91,12 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
         const vault = vaults.find((v) => v.path === activeVaultPath);
         const variant = vault?.vault.variants.find((v) => v.id === activeVariantId);
         const ok = await useConfirm.getState().confirm({
-          title: 'Write real secret values?',
-          message: `The exported .env will hold plaintext secrets from ${vault?.vault.name ?? 'the vault'} · ${variant?.name ?? ''}.`,
-          confirmLabel: 'Include secrets',
+          title: t.exportCode.env.confirmTitle,
+          message: t.exportCode.env.confirmMessage(
+            vault?.vault.name ?? t.exportCode.env.vaultFallback,
+            variant?.name ?? '',
+          ),
+          confirmLabel: t.exportCode.env.confirmLabel,
           danger: true,
         });
         if (!ok) return;
@@ -117,17 +122,17 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
       const report = unwrap(await commands.exportCodeBundle(dest, `${ir.slug}-client`, files, env));
       const editors = installedEditors();
       const reveal = {
-        label: 'Reveal in Finder',
+        label: t.exportCode.dialog.revealInFinder,
         run: () => void commands.revealInFinder(report.dir),
       };
       const openIn = (id: string) => ({
-        label: `Open in ${editorLabel(id)}`,
+        label: t.exportCode.dialog.openIn(editorLabel(id)),
         run: () => void commands.openInEditor(id, report.dir),
       });
       const [primary, ...rest] = editors.map(openIn);
       useToast.getState().show(
         {
-          message: `Exported ${report.files} files`,
+          message: t.exportCode.dialog.exported(report.files),
           actionLabel: (primary ?? reveal).label,
           action: (primary ?? reveal).run,
           menu: primary ? [...rest, reveal] : undefined,
@@ -147,26 +152,26 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
       onClose={closeDialog}
       panelClassName="w-full max-w-md rounded-card border border-border bg-surface p-5 shadow-pop"
     >
-      <div className="mb-1 text-sm font-semibold">Export as code</div>
+      <div className="mb-1 text-sm font-semibold">{t.exportCode.dialog.title}</div>
       <div className="mb-4 truncate text-xs text-muted">{ir?.displayName ?? target.path}</div>
 
       <div className="mb-4 grid grid-cols-2 gap-2">
         <ModeCard
-          title="Library"
-          caption="Drop src/ into an existing project."
+          title={t.exportCode.dialog.modeLibrary}
+          caption={t.exportCode.dialog.modeLibraryCaption}
           selected={mode === 'library'}
           onSelect={() => setMode('library')}
         />
         <ModeCard
-          title="Runnable project"
-          caption="Standalone folder with package.json and a main to npm start."
+          title={t.exportCode.dialog.modeProject}
+          caption={t.exportCode.dialog.modeProjectCaption}
           selected={mode === 'project'}
           onSelect={() => setMode('project')}
         />
       </div>
 
       <div className="mb-4 flex items-center gap-4">
-        <span className="w-24 text-xs text-muted">Language</span>
+        <span className="w-24 text-xs text-muted">{t.exportCode.dialog.language}</span>
         {(['ts', 'js'] as const).map((f) => (
           <label key={f} className="flex cursor-pointer items-center gap-1.5 text-xs text-fg">
             <input
@@ -184,16 +189,16 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
       <div className="mb-4 flex flex-col gap-2">
         {ir !== null && ir.env.length > 0 && (
           <CheckRow
-            label="Zero dependencies"
-            caption="hand-rolled .env loader instead of dotenv"
+            label={t.exportCode.dialog.zeroDeps}
+            caption={t.exportCode.dialog.zeroDepsCaption}
             checked={zeroDeps}
             onChange={setZeroDeps}
           />
         )}
         {hasSecrets && (
           <CheckRow
-            label="Include secret values in .env"
-            caption="writes real values from the keychain"
+            label={t.exportCode.env.includeSecrets}
+            caption={t.exportCode.env.includeSecretsCaption}
             checked={includeSecrets}
             onChange={setIncludeSecrets}
           />
@@ -218,7 +223,7 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
           onClick={closeDialog}
           className="rounded-control border border-border px-3 py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-fg"
         >
-          Cancel
+          {t.common.cancel}
         </button>
         <button
           type="button"
@@ -226,7 +231,7 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
           onClick={() => void doExport()}
           className="rounded-control bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
         >
-          Choose folder…
+          {t.exportCode.dialog.chooseFolder}
         </button>
       </div>
     </OverlayModal>
@@ -301,14 +306,15 @@ function StatusLine({
   busy: boolean;
   onRunMissing: () => void;
 }) {
+  const t = useI18n((s) => s.t);
   if (ir === null) {
-    return <div className="mb-3 text-xs text-subtle">Analyzing…</div>;
+    return <div className="mb-3 text-xs text-subtle">{t.exportCode.gating.analyzing}</div>;
   }
   if (ir.runData.state === 'complete') {
     return (
       <div className="mb-3 flex items-center gap-1.5 text-xs text-muted">
         <span className="size-1.5 rounded-full bg-status-success" />
-        Types inferred from run data
+        {t.exportCode.gating.typesInferred}
       </div>
     );
   }
@@ -317,7 +323,7 @@ function StatusLine({
     <div className="mb-3 rounded-control bg-surface-2 px-3 py-2">
       <div className="flex items-center gap-1.5 text-xs text-fg">
         <span className="size-1.5 rounded-full bg-status-redirect" />
-        {count} step{count === 1 ? '' : 's'} without run data export as unknown
+        {t.exportCode.gating.missingSteps(count)}
       </div>
       <div className="mt-0.5 truncate text-[11px] text-subtle">{ir.runData.missing.join(', ')}</div>
       {kind === 'routine' && ir.runData.missingIds.length > 0 && (
@@ -327,11 +333,11 @@ function StatusLine({
           onClick={onRunMissing}
           className="mt-1.5 rounded-control border border-border px-2 py-1 text-[11px] text-muted hover:bg-surface hover:text-fg disabled:opacity-50"
         >
-          Run missing steps
+          {t.exportCode.gating.runMissingSteps}
         </button>
       )}
       {kind === 'request' && (
-        <div className="mt-0.5 text-[11px] text-subtle">Send the request once to infer types.</div>
+        <div className="mt-0.5 text-[11px] text-subtle">{t.exportCode.gating.sendRequestOnce}</div>
       )}
     </div>
   );
