@@ -1,0 +1,25 @@
+---
+title: Exporting
+description: Export a Postman collection, a vault as .env, or a runnable codebase.
+section: Import & Export
+banner: import-export-exporting
+order: 2
+---
+
+Relay exports to a few common formats from **File → Export**.
+
+## Postman collection
+
+**Export → Postman Collection** writes your requests to a `.postman_collection.json` file that
+imports into Postman. The summary tells you how many requests it wrote.
+
+## Vault as .env
+
+**Export → Vault as .env** writes the active vault and variant to a `.env` file, named for the
+vault and variant. It includes only the plain values of that variant. Secrets are never written,
+since their values live only in the keychain, and inherited values are left for you to resolve.
+
+## Code
+
+To take a request or routine out as a small TypeScript or JavaScript codebase, use
+**Export → Code**. See [Generate code](/docs/requests/generate-code) for the modes and options.

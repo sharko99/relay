@@ -1,0 +1,49 @@
+---
+title: Serve your workspace over MCP
+description: Let an agent browse, send, and create requests in your workspace over the Model Context Protocol.
+section: Integrations
+banner: integrations-mcp-server
+order: 2
+---
+
+Relay can run a Model Context Protocol server, so an agent like Claude Code or Claude Desktop can
+work with your workspace: browse requests, send them, run routines, and create new requests. The
+agent uses your vaults and active environment, and `{{key}}` references resolve inside Relay, so
+secrets never appear in the results.
+
+## Turn it on
+
+Open **Tools → Manage MCP Servers** and turn on **Serve this workspace**. Relay listens on a
+loopback address:
+
+```text
+http://127.0.0.1:7352/mcp
+```
+
+The port is configurable and the server is loopback only, so nothing off your machine can reach
+it. Use **Copy setup command** to get the line that registers Relay with Claude Code:
+
+```text
+claude mcp add --transport http relay http://127.0.0.1:7352/mcp
+```
+
+## What the agent can do
+
+The server exposes a focused set of tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `list_requests`, `get_request`, `create_request` | Browse and author requests. Creation can be undone in the app. |
+| `send_request` | Send a saved request through Relay's engine. |
+| `send_http` | Send an ad-hoc request without saving it. |
+| `list_routines`, `run_routine` | List routines and run one, with inputs by name. |
+| `list_vaults` | List vault, variant, and key names. Values are never returned. |
+| `list_history` | Recent sends of a request. |
+
+Secret values are redacted from every result. Routines that pause for input are refused over MCP,
+since there is no operator to answer; run those from the app.
+
+<Callout type="note">
+  All MCP configuration lives in one file, `mcp.relay.yaml`, at the workspace root. The
+  [MCP tools reference](/docs/reference/mcp-tools) lists each tool in full.
+</Callout>

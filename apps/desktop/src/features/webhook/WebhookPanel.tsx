@@ -275,7 +275,7 @@ function EmptyInbox() {
         </p>
       ) : (
         <>
-          <p className="text-sm text-fg">Catch webhooks from anywhere.</p>
+          <p className="text-sm text-fg">No requests yet.</p>
           <p className="max-w-md text-xs text-muted">
             Requests sent to your channel URL appear here.
           </p>

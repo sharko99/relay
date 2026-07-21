@@ -1,0 +1,40 @@
+---
+title: Webhook listener
+description: Catch real webhooks on a generated URL, inspect them, and save one as a request.
+section: Integrations
+banner: integrations-webhook-listener
+order: 1
+---
+
+The webhook listener gives your workspace a public URL. Point a service at it, and every request
+it sends lands in an inbox you can read.
+
+## How it reaches you
+
+Relay mints one channel URL per workspace and receives events over that channel as a stream. It
+does not open a port on your machine and works from behind a router, so you can catch a webhook
+on a laptop without any network setup. The default channel runs on the smee.io protocol; a
+self-hosted, compatible server is supported if you prefer to run your own.
+
+## Listening
+
+Open **Tools → Webhook Listener**. Copy the channel URL into the service you want to test, then
+press **Start listening**. Incoming requests appear newest first, grouped by day, and the inbox
+keeps the most recent few hundred.
+
+Listening keeps going after you close the panel; only **Stop** ends it. If a URL leaks or gets
+noisy, **New channel URL** mints a fresh one.
+
+## Reading a capture
+
+Select a capture to see its body, as a JSON tree or raw text, along with its headers, query, and
+content type. From there you can:
+
+- **Save as request** to turn the capture into a request under `requests/`, ready to replay or
+  build on.
+- **Copy as cURL**, or copy the body, to take it elsewhere.
+
+<Callout type="note">
+  Captures are stored with the workspace, so they are still there when you reopen it. The channel
+  URL is kept in `.relay/webhook.yaml`.
+</Callout>

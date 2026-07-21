@@ -1,0 +1,419 @@
+@import "tailwindcss";
+
+/*
+ * Relay docs design tokens. Ported from the desktop app (apps/desktop) so the
+ * site and product share one visual language, plus a few docs-only additions
+ * (prose, code, gradient stops). Runtime theme flips via [data-theme].
+ */
+
+:root {
+  color-scheme: light;
+
+  --bg: #fbfbfa;
+  --surface: #ffffff;
+  --surface-2: #f6f6f5;
+  --surface-3: #efeeec;
+  --overlay: rgba(255, 255, 255, 0.72);
+
+  --border: #e7e6e3;
+  --border-strong: #d6d4d0;
+
+  --fg: #2c2b29;
+  --fg-muted: #6b6a66;
+  --fg-subtle: #97958f;
+
+  --accent: #3b6ef0;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(59, 110, 240, 0.1);
+
+  --method-get: #2f9e6f;
+  --method-post: #c08416;
+  --method-put: #3b6ef0;
+  --method-patch: #8b5cf6;
+  --method-delete: #d6453d;
+  --status-success: #2f9e6f;
+  --status-redirect: #8b5cf6;
+  --status-client-error: #c08416;
+  --status-server-error: #d6453d;
+
+  --shadow-pane: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+
+  /* Aurora gradient stops (landing + heroes). */
+  --grad-1: #3b6ef0;
+  --grad-2: #8b5cf6;
+  --grad-3: #2f9e6f;
+
+  /* Shiki (theme: css-variables) — calm, low-chroma light palette. */
+  --astro-code-color-text: #2c2b29;
+  --astro-code-color-background: transparent;
+  --astro-code-token-comment: #97958f;
+  --astro-code-token-keyword: #8b5cf6;
+  --astro-code-token-string: #2f9e6f;
+  --astro-code-token-string-expression: #2f9e6f;
+  --astro-code-token-function: #3b6ef0;
+  --astro-code-token-constant: #c08416;
+  --astro-code-token-parameter: #2c2b29;
+  --astro-code-token-punctuation: #97958f;
+  --astro-code-token-link: #3b6ef0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #1a1a19;
+  --surface: #212120;
+  --surface-2: #262625;
+  --surface-3: #2f2e2c;
+  --overlay: rgba(26, 26, 25, 0.72);
+
+  --border: #333230;
+  --border-strong: #45433f;
+
+  --fg: #ececea;
+  --fg-muted: #9c9a95;
+  --fg-subtle: #6f6d68;
+
+  --accent: #6c93f7;
+  --accent-fg: #0f1115;
+  --accent-soft: rgba(108, 147, 247, 0.14);
+
+  --method-get: #54b88a;
+  --method-post: #d6a23f;
+  --method-put: #6c93f7;
+  --method-patch: #a98bf5;
+  --method-delete: #e8645c;
+  --status-success: #54b88a;
+  --status-redirect: #a98bf5;
+  --status-client-error: #d6a23f;
+  --status-server-error: #e8645c;
+
+  --shadow-pane: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 12px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+
+  --grad-1: #6c93f7;
+  --grad-2: #a98bf5;
+  --grad-3: #54b88a;
+
+  --astro-code-color-text: #ececea;
+  --astro-code-token-comment: #6f6d68;
+  --astro-code-token-keyword: #a98bf5;
+  --astro-code-token-string: #54b88a;
+  --astro-code-token-string-expression: #54b88a;
+  --astro-code-token-function: #6c93f7;
+  --astro-code-token-constant: #d6a23f;
+  --astro-code-token-parameter: #ececea;
+  --astro-code-token-punctuation: #6f6d68;
+  --astro-code-token-link: #6c93f7;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-overlay: var(--overlay);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-subtle: var(--fg-subtle);
+
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-method-get: var(--method-get);
+  --color-method-post: var(--method-post);
+  --color-method-put: var(--method-put);
+  --color-method-patch: var(--method-patch);
+  --color-method-delete: var(--method-delete);
+  --color-status-success: var(--status-success);
+  --color-status-redirect: var(--status-redirect);
+  --color-status-client-error: var(--status-client-error);
+  --color-status-server-error: var(--status-server-error);
+
+  --font-sans:
+    'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Menlo', monospace;
+
+  --radius-card: 10px;
+  --radius-control: 7px;
+  --radius-pill: 999px;
+
+  --shadow-pane: var(--shadow-pane);
+  --shadow-pop: var(--shadow-pop);
+
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.6s ease-out both;
+  --animate-aurora: aurora 18s ease-in-out infinite alternate;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Slow drift for the aurora glow fields. */
+@keyframes aurora {
+  0% {
+    transform: translate3d(-4%, -2%, 0) scale(1.05) rotate(-3deg);
+  }
+  100% {
+    transform: translate3d(4%, 3%, 0) scale(1.15) rotate(4deg);
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--fg-subtle);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/*
+ * Prose — MDX content rendering. Tuned for calm, dense-but-readable docs.
+ */
+.prose {
+  color: var(--fg-muted);
+  font-size: 15.5px;
+  line-height: 1.72;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  color: var(--fg);
+  font-weight: 600;
+  letter-spacing: -0.011em;
+  scroll-margin-top: 5.5rem;
+}
+
+.prose h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.6rem;
+}
+
+.prose h2 {
+  font-size: 1.35rem;
+  line-height: 1.25;
+  margin: 2.75rem 0 1rem;
+  padding-top: 0.5rem;
+}
+
+.prose h3 {
+  font-size: 1.1rem;
+  margin: 2rem 0 0.6rem;
+}
+
+.prose h4 {
+  font-size: 0.98rem;
+  margin: 1.6rem 0 0.4rem;
+}
+
+.prose p,
+.prose ul,
+.prose ol {
+  margin: 0 0 1.1rem;
+}
+
+.prose a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  transition: border-color 0.15s ease;
+}
+
+.prose a:hover {
+  border-bottom-color: var(--accent);
+}
+
+.prose strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.25rem;
+}
+
+.prose li {
+  margin: 0.35rem 0;
+  padding-left: 0.25rem;
+}
+
+.prose li::marker {
+  color: var(--fg-subtle);
+}
+
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2.5rem 0;
+}
+
+.prose blockquote {
+  margin: 1.5rem 0;
+  padding: 0.25rem 0 0.25rem 1.1rem;
+  border-left: 2px solid var(--border-strong);
+  color: var(--fg-muted);
+}
+
+/* Inline code. */
+.prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.1em 0.36em;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.prose h2 > code,
+.prose h3 > code {
+  font-size: 0.9em;
+}
+
+/* Code blocks (Shiki). */
+.prose pre,
+.code-block pre {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  background: var(--surface) !important;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 0.95rem 1.1rem;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.prose pre {
+  margin: 0 0 1.3rem;
+}
+
+.prose pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  white-space: pre;
+  color: inherit;
+}
+
+/* Tables. */
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 1.4rem;
+  font-size: 14px;
+  display: block;
+  overflow-x: auto;
+}
+
+.prose thead {
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.prose th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--fg);
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  white-space: nowrap;
+}
+
+.prose td {
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.prose td code,
+.prose th code {
+  white-space: nowrap;
+}
+
+/* Reference tokens rendered inline in prose, e.g. `{{slug.body}}`. */
+.prose code .ref {
+  color: var(--accent);
+}

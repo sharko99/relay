@@ -1,0 +1,49 @@
+---
+title: Vaults and variants
+description: Named sets of values with one column per environment, referenced as double-brace keys.
+section: Environments & Secrets
+banner: environments-secrets-vaults
+order: 1
+---
+
+A vault is a named set of values. Reference a value anywhere with `{{key}}`, and switch the
+active vault or variant to point the same requests at a different environment.
+
+## A matrix of values
+
+Think of a vault as a table. **Variants** are the columns, one per environment such as
+Development and Production. **Keys** are the rows, the variables you reference. Each cell holds
+the value of that key in that variant.
+
+```text
+              Development            Production
+baseUrl       localhost:3000         api.example.com
+apiToken      (secret)               inherits Development
+```
+
+Exactly one variant is the default. It acts as the fallback for any cell you leave unset, so you
+only fill in the variants that differ.
+
+## Kinds of cell
+
+A cell can be one of three things:
+
+- **Value**. A plain literal, like a base URL.
+- **Secret**. The value lives in the OS keychain, not in the file. The editor masks it. See
+  [Secrets and the keychain](/docs/environments-secrets/secrets).
+- **Inherit**. Take the value from another variant, so Production can reuse a Development token
+  without repeating it.
+
+When a key is unset in the current variant, Relay falls back to the default variant's value.
+
+## Choosing an environment
+
+The active environment is a vault and one of its variants. Set it from the command palette,
+where each pair shows as `Vault · Variant`, or bind a specific vault and variant to a routine so
+it always runs against the same environment. A request references a key the same way regardless
+of which environment is active.
+
+<Callout type="tip">
+  New vaults start with Development and Production variants. Add, rename, or remove variants to
+  match how your project is set up.
+</Callout>

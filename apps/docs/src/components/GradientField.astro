@@ -1,0 +1,31 @@
+---
+// A soft, slowly drifting aurora of the brand gradient stops. Purely decorative;
+// sits behind content. Echoes the guide backgrounds in the desktop app.
+interface Props {
+  class?: string;
+  intensity?: 'soft' | 'bold';
+}
+const { class: className, intensity = 'soft' } = Astro.props;
+const base = intensity === 'bold' ? 0.5 : 0.28;
+---
+
+<div
+  class:list={['pointer-events-none absolute inset-0 overflow-hidden', className]}
+  aria-hidden="true"
+>
+  <div
+    class="animate-aurora absolute -left-[10%] -top-[30%] h-[65%] w-[55%] rounded-full blur-[80px]"
+    style={`background: radial-gradient(circle at center, var(--grad-1), transparent 62%); opacity: ${base};`}
+  >
+  </div>
+  <div
+    class="animate-aurora absolute -right-[8%] -top-[20%] h-[70%] w-[55%] rounded-full blur-[90px]"
+    style={`background: radial-gradient(circle at center, var(--grad-2), transparent 62%); opacity: ${base * 0.9}; animation-delay: -6s;`}
+  >
+  </div>
+  <div
+    class="animate-aurora absolute bottom-[-30%] left-[25%] h-[60%] w-[55%] rounded-full blur-[90px]"
+    style={`background: radial-gradient(circle at center, var(--grad-3), transparent 64%); opacity: ${base * 0.75}; animation-delay: -12s;`}
+  >
+  </div>
+</div>

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { EnvRef, Vault, VaultFile } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
+import { useGuides } from './guides';
 import { useWorkspace } from './workspace';
 
 const LS_VAULT = 'relay.activeVaultPath';
@@ -237,7 +238,10 @@ export const useVaults = create<VaultState>((set, get) => ({
     if (activeVaultPath) get().setActive(activeVaultPath, variantId);
   },
 
-  openEditor: () => set({ editorOpen: true }),
+  openEditor: () => {
+    useGuides.getState().maybeAutoOpen('vaults');
+    set({ editorOpen: true });
+  },
   closeEditor: () => set({ editorOpen: false }),
 
   createVault: async (name) => {

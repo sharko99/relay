@@ -1,0 +1,39 @@
+---
+import { getNav } from '../lib/nav';
+
+const nav = await getNav();
+const current = Astro.url.pathname.replace(/\/+$/, '') || '/';
+---
+
+<nav aria-label="Documentation" class="space-y-7 text-sm">
+  {
+    nav.map((section) => (
+      <div>
+        <h4 class="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">
+          {section.title}
+        </h4>
+        <ul class="space-y-px">
+          {section.items.map((item) => {
+            const active = current === item.slug.replace(/\/+$/, '');
+            return (
+              <li>
+                <a
+                  href={item.slug}
+                  aria-current={active ? 'page' : undefined}
+                  class:list={[
+                    'block rounded-control px-2.5 py-1.5 transition-colors',
+                    active
+                      ? 'bg-accent-soft font-medium text-accent'
+                      : 'text-muted hover:bg-surface-2 hover:text-fg',
+                  ]}
+                >
+                  {item.title}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    ))
+  }
+</nav>

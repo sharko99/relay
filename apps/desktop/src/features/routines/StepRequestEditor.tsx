@@ -52,7 +52,7 @@ export function StepRequestEditor({
           value={step.request.url}
           spellCheck={false}
           autoComplete="off"
-          placeholder="https://… or {{baseUrl}}/…  — or paste a curl command"
+          placeholder="https://… or {{baseUrl}}/… or paste a curl command"
           extraSuggestions={suggestions}
           onChange={(url) =>
             onChange({

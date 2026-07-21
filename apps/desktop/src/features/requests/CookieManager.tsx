@@ -52,7 +52,7 @@ export function CookieManager() {
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
         <span className="text-sm font-semibold text-fg">Cookies</span>
-        <span className="text-[11px] text-subtle">Session only, cleared on quit</span>
+        <span className="text-[11px] text-subtle">Session only</span>
         <div className="ml-auto flex items-center gap-2">
           {cookies.length > 0 && (
             <button
@@ -75,9 +75,7 @@ export function CookieManager() {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {cookies.length === 0 ? (
-          <p className="pt-16 text-center text-xs text-subtle">
-            No cookies. Responses that set them land here.
-          </p>
+          <p className="pt-16 text-center text-xs text-subtle">No cookies yet.</p>
         ) : (
           groupByDomain(cookies).map(([domain, list]) => (
             <section key={domain} className="pb-4">

@@ -307,7 +307,7 @@ export function VarInput({
             data-varinput
             title={
               existingKey
-                ? `The selection matches this vault key's value — replace it with {{${existingKey}}}`
+                ? `The selection matches this vault key's value; replace it with {{${existingKey}}}`
                 : 'Store the selection in the vault and reference it'
             }
             style={chipStyle}

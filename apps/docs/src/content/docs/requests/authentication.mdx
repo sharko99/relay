@@ -1,0 +1,35 @@
+---
+title: Authentication
+description: Bearer, basic, and API key auth, applied at send time and kept out of your headers.
+section: Requests
+banner: requests-authentication
+order: 3
+---
+
+The **Auth** tab attaches credentials to a request. Relay applies auth when the request is
+sent, rather than writing it into the headers list, so the credential stays in one place and
+out of the way.
+
+## Types
+
+- **None**. The default.
+- **Bearer**. Adds `Authorization: Bearer <token>`.
+- **Basic**. Takes a username and password and sends them base64-encoded. The encoding happens
+  at send time, after any references resolve.
+- **API key**. Sends a key and value either as a header or as a query parameter, your choice.
+
+## Reference a secret
+
+The values are ordinary text fields, so they accept references. Point a bearer token at a vault
+key and the real value is pulled from your active environment at send time:
+
+```text
+Bearer {{githubToken}}
+```
+
+Because a secret vault value resolves inside Relay's core, the token never sits in the request
+file. See [Secrets and the keychain](/docs/environments-secrets/secrets).
+
+<Callout type="note">
+  If a request also sets a header with the same name as the auth would add, the auth wins.
+</Callout>

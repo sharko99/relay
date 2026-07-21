@@ -1395,7 +1395,7 @@ function ExtractWarning({
       </header>
       <div className="p-4">
         <p className="text-[12.5px] leading-relaxed text-muted">
-          These references in <span className="font-medium text-fg">{name}</span> have no run data —
+          These references in <span className="font-medium text-fg">{name}</span> have no run data;
           they'll be extracted as plain text. Run the nodes first if you want their current values
           instead:
         </p>
@@ -1470,9 +1470,9 @@ function runTooltip(step: Step, record: StepRunRecord): string {
     lines.push(`Last run ${new Date(record.finishedAt).toLocaleString()}`);
   }
   if (record.state === 'failed') {
-    lines.push(`Failed${record.detail ? ` — ${record.detail}` : ''}`);
+    lines.push(`Failed${record.detail ? `: ${record.detail}` : ''}`);
   } else if (record.state === 'skipped') {
-    lines.push(`Skipped${record.detail ? ` — ${record.detail}` : ''}`);
+    lines.push(`Skipped${record.detail ? `: ${record.detail}` : ''}`);
   } else if (step.kind === 'request' && record.response) {
     lines.push(`${record.response.status} ${record.response.statusText}`.trim());
     lines.push(formatSize(record.response.sizeBytes));
@@ -1497,7 +1497,7 @@ function RunResult({ step, record }: { step: Step; record: StepRunRecord }) {
     return <span className="truncate text-status-server-error">{record.detail ?? 'failed'}</span>;
   }
   if (record.state === 'skipped') {
-    return <span className="truncate text-subtle">skipped — {record.detail}</span>;
+    return <span className="truncate text-subtle">skipped: {record.detail}</span>;
   }
   switch (step.kind) {
     case 'request':
@@ -1626,7 +1626,7 @@ function RunProgressStrip({ steps }: { steps: Step[] }) {
                 key={id}
                 type="button"
                 tabIndex={-1}
-                title={`${i + 1} · ${names.get(id) ?? 'Step'} — ${SEGMENT_LABEL[state]}`}
+                title={`${i + 1} · ${names.get(id) ?? 'Step'} · ${SEGMENT_LABEL[state]}`}
                 onClick={() => focusNode(id)}
                 className="group/seg px-0.5 py-2"
               >
@@ -1737,8 +1737,7 @@ function InputsOverlay({
       </header>
       <div className="flex flex-col gap-3 overflow-y-auto p-4">
         <p className="text-[10.5px] leading-relaxed text-subtle">
-          Declared values this routine takes — reference as {'{{inputs.name}}'} anywhere in the
-          routine.
+          Declared values this routine takes. Reference as {'{{inputs.name}}'}.
         </p>
         <InputsEditor inputs={inputs} onChange={onChange} />
       </div>
@@ -1829,7 +1828,7 @@ function NodeCard({
               {missing ? 'Missing' : meta.label}
               {refInfo?.status === 'linked' && <LinkIcon size={9} />}
               {step.kind === 'request' && step.frozen && (
-                <SnowflakeIcon size={9} aria-label="Frozen — serves last response" />
+                <SnowflakeIcon size={9} aria-label="Frozen, serves last response" />
               )}
             </span>
             {namingVerb ? (
@@ -1854,7 +1853,7 @@ function NodeCard({
         >
           {missing ? (
             <span className="truncate text-status-server-error">
-              source deleted — remove this step
+              source deleted; remove this step
             </span>
           ) : record && live !== 'running' ? (
             <>
@@ -2058,7 +2057,7 @@ function Inspector({
               The referenced {step.kind === 'subroutine' ? 'routine' : 'request'} no longer exists.
             </p>
             <p className="mt-1 text-[10.5px] text-subtle">
-              This step is skipped when the routine runs. Delete it when you're ready.
+              This step is skipped when the routine runs.
             </p>
           </div>
         )}
@@ -2143,7 +2142,7 @@ function Inspector({
               <VarInput
                 value={step.request.url}
                 spellCheck={false}
-                placeholder="https://… — or paste a curl command"
+                placeholder="https://… or paste a curl command"
                 extraSuggestions={suggestions}
                 onChange={(url) =>
                   onPatch({
@@ -2254,7 +2253,7 @@ function Inspector({
                 value={step.label}
                 extraSuggestions={suggestions}
                 allowExtract={false}
-                placeholder="{{item.name}} — {{item.state}}"
+                placeholder="{{item.name}} · {{item.state}}"
                 onChange={(label) => onPatch({ label })}
               />
             </Field>
@@ -2556,7 +2555,7 @@ function ConditionEditor({
               <ValueInput
                 value={rule.left}
                 suggestions={suggestions}
-                placeholder="value — e.g. login.status"
+                placeholder="e.g. login.status"
                 onChange={(left) => patchRule(i, { left })}
               />
               <div className="flex items-center gap-1.5">
@@ -2600,7 +2599,7 @@ function ConditionEditor({
 
       {condition.rules.length === 0 && (
         <p className="mb-1.5 text-[10.5px] text-subtle">
-          No rules yet — the then branch always runs.
+          No rules yet. The then branch always runs.
         </p>
       )}
       <button
@@ -2647,7 +2646,7 @@ function ValueInput({
     matches.length > 0
       ? null
       : q.startsWith('$.')
-        ? 'legacy path — reads the previous request’s body; prefer slug.body.…'
+        ? 'legacy path: reads the previous request’s body; prefer slug.body.…'
         : suggestions.some((s) => q.startsWith(`${s.toLowerCase()}.`) || q === s.toLowerCase())
           ? 'run the flow once to suggest real response fields'
           : null;

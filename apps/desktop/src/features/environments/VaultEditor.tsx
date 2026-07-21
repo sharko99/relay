@@ -189,7 +189,7 @@ export function VaultEditor() {
                   const ok = await confirmDialog({
                     title: `Delete "${vault.name}"?`,
                     message:
-                      "This vault and its secrets are removed permanently — this can't be undone.",
+                      "This vault and its secrets are removed permanently. This can't be undone.",
                     confirmLabel: 'Delete',
                     danger: true,
                   });

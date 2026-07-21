@@ -1,0 +1,43 @@
+---
+title: MCP tools
+description: The tools Relay exposes when it serves your workspace over MCP.
+section: Reference
+banner: reference-mcp-tools
+order: 4
+---
+
+When you [serve your workspace over MCP](/docs/integrations/mcp-server), Relay exposes these
+tools to a connected agent. Every tool resolves `{{key}}` references inside Relay, and secret
+values are redacted from every result.
+
+## Connecting
+
+Relay serves on a loopback address, `http://127.0.0.1:7352/mcp` by default. Register it with
+Claude Code:
+
+```text
+claude mcp add --transport http relay http://127.0.0.1:7352/mcp
+```
+
+## Tools
+
+| Tool | Description |
+| --- | --- |
+| `list_requests` | List the workspace's requests. |
+| `get_request` | Read one request. |
+| `create_request` | Create a request. The user can undo it in the app. |
+| `send_request` | Send a saved request through Relay's engine, with auth, cookies, and references applied. |
+| `send_http` | Send an ad-hoc request without saving it. |
+| `list_routines` | List the workspace's routines. |
+| `run_routine` | Run a routine and return its per-step report. Inputs are supplied by name. |
+| `list_vaults` | List vault, variant, and key names. Values are never returned; secret keys are flagged. |
+| `list_history` | List recent sends of a request. |
+
+## Environment and secrets
+
+Tool calls resolve against the app's active vault and variant, unless the call names a vault or
+variant of its own. A routine's own binding takes precedence over the active selection. Resolved
+secret values are redacted to `•••••` in every result.
+
+A routine that pauses for input, with a Select or Ask step, is refused over MCP, since there is no
+operator to answer. Run those from the app.

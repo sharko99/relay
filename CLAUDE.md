@@ -173,6 +173,13 @@ system) degrades the whole app, not just itself.
 - Transitions: prefer `transition` / explicit property lists over
   `transition-all` — positioned elements with recycled keys will otherwise
   animate position changes.
+- In-app guides (`features/guides/content.tsx`, `GUIDES`) are the onboarding
+  surface: paged modals shown once on a feature's first open and browsable from
+  Settings > Help and the native Help menu. When you add a notable feature, add
+  a guide (and, if it warrants first-open onboarding, a `firstOpen` key wired in
+  the feature's store). The native `Help > How To` menu mirrors the catalog by
+  id in `src-tauri/src/menu.rs` (`GUIDE_MENU`) — keep the two in sync. Copy lives
+  on the TS side only.
 
 ## Quality bar
 

@@ -42,6 +42,68 @@ const CUSTOM: &[&str] = &[
     "manage-mcp",
     "cookies",
     "webhook-listener",
+    "browse-guides",
+    "keyboard-shortcuts",
+];
+
+/// Guide catalog mirror for the native Help menu, kept in sync **by id** with
+/// the canonical TS catalog in `src/features/guides/content.tsx` (`GUIDES`).
+/// Each leaf emits `guide:<id>`, routed in `App.tsx` to open that guide. Copy
+/// (titles, page bodies) lives on the TS side; this holds only menu structure.
+const GUIDE_MENU: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Getting Started",
+        &[
+            ("welcome", "Welcome to Relay"),
+            ("command-palette", "The Command Palette"),
+            ("workspace", "Your Workspace"),
+        ],
+    ),
+    (
+        "Requests",
+        &[
+            ("sending-requests", "Sending a Request"),
+            ("params-headers-body", "Headers, Query & Body"),
+            ("authentication", "Authentication"),
+            ("references", "The {{reference}} Grammar"),
+            ("responses", "Reading Responses"),
+            ("cookies", "Cookies"),
+        ],
+    ),
+    (
+        "Routines",
+        &[
+            ("routines-intro", "What Routines Are"),
+            ("routine-steps", "Steps & Dependencies"),
+            ("routine-conditions", "Conditions & Interactive Steps"),
+            ("running-routines", "Running a Routine"),
+        ],
+    ),
+    (
+        "Data & Secrets",
+        &[
+            ("vaults", "Environments & Vaults"),
+            ("secrets", "Secrets & the Keychain"),
+        ],
+    ),
+    (
+        "Integrations",
+        &[
+            ("webhook-listener", "Webhook Listener"),
+            ("mcp", "MCP Servers"),
+        ],
+    ),
+    (
+        "Import & Export",
+        &[
+            ("importing", "Importing Collections"),
+            ("exporting", "Exporting"),
+        ],
+    ),
+    (
+        "Preferences",
+        &[("network", "Network"), ("shortcuts-theme", "Shortcuts & Theme")],
+    ),
 ];
 
 /// Build the full menu bar.
@@ -120,6 +182,28 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .maximize()
         .build()?;
 
+    // Help: a comprehensive, browsable guide index. "How To" nests one submenu
+    // per category (GUIDE_MENU, mirroring the TS catalog); each leaf opens a
+    // guide. No accelerators (system #12) — custom items only.
+    let mut how_to = SubmenuBuilder::new(app, "How To");
+    for (label, guides) in GUIDE_MENU {
+        let mut category = SubmenuBuilder::new(app, *label);
+        for (id, title) in *guides {
+            category = category.text(format!("guide:{id}"), *title);
+        }
+        how_to = how_to.item(&category.build()?);
+    }
+    let how_to = how_to.build()?;
+
+    let help = SubmenuBuilder::new(app, "Help")
+        .text("guide:welcome", "Welcome to Relay")
+        .separator()
+        .item(&how_to)
+        .separator()
+        .text("browse-guides", "Browse All Guides…")
+        .text("keyboard-shortcuts", "Keyboard Shortcuts")
+        .build()?;
+
     MenuBuilder::new(app)
         .item(&app_menu)
         .item(&file)
@@ -127,6 +211,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&view)
         .item(&tools)
         .item(&window)
+        .item(&help)
         .build()
 }
 
@@ -134,7 +219,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 /// the OS-handled predefined ones.
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &MenuId) {
     let action = id.as_ref();
-    if CUSTOM.contains(&action) {
+    // Guide items carry a `guide:<id>` id built from GUIDE_MENU; everything else
+    // is an exact custom id. Predefined items never reach here.
+    if action.starts_with("guide:") || CUSTOM.contains(&action) {
         let _ = MenuAction { action: action.to_string() }.emit(app);
     }
 }

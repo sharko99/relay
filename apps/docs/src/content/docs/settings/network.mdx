@@ -1,0 +1,43 @@
+---
+title: Network
+description: Proxy, custom DNS, client certificates, and trusted CA roots, configured per machine.
+section: Settings
+banner: settings-network
+order: 1
+---
+
+The **Network** tab in Settings (<Kbd>⌘,</Kbd>) controls how Relay reaches the network. These
+settings are machine-local and per workspace. They stay out of the shareable workspace files,
+since they hold absolute paths and machine identity, and the proxy password lives in the OS
+keychain.
+
+## Proxy
+
+Turn on the proxy and set its URL, for HTTP, HTTPS, or SOCKS, like `http://proxy.corp:8080`. A
+bypass list, comma or space separated, names hosts that should skip the proxy, such as
+`localhost, .internal`. Add a username and password if the proxy requires them; the password is
+stored in the keychain and is never shown back to you.
+
+## Custom DNS
+
+Turn on custom DNS and enter the address of a resolver, such as `1.1.1.1`. Relay resolves direct
+requests through it. Presets for Cloudflare, Google, and Quad9 are a click away. A proxy does its
+own name resolution, so this applies to direct connections.
+
+## Client certificates
+
+For an API that requires mutual TLS, add a client certificate per host. Relay reads PEM files with
+an unencrypted private key. If your certificate is a `.p12`, convert it first:
+
+```text
+openssl pkcs12 -in cert.p12 -out cert.pem -nodes
+```
+
+## Trusted CA certificates
+
+To trust a private root, such as the one a corporate TLS-inspecting proxy presents, add its PEM
+here. Relay will accept certificates signed by it.
+
+<Callout type="note">
+  Certificate pickers accept `.pem`, `.crt`, `.cer`, and `.key` files.
+</Callout>

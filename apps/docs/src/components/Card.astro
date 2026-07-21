@@ -1,0 +1,35 @@
+---
+interface Props {
+  title: string;
+  href?: string;
+}
+const { title, href } = Astro.props;
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag
+  href={href}
+  class:list={[
+    'group block rounded-card border border-border bg-surface p-4 transition-all',
+    href && 'hover:-translate-y-0.5 hover:border-border-strong hover:shadow-pane',
+  ]}
+>
+  <p class="flex items-center justify-between text-[15px] font-semibold text-fg">
+    <span>{title}</span>
+    {
+      href && (
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          class="text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+        >
+          <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      )
+    }
+  </p>
+  <div class="mt-1 text-sm leading-relaxed text-muted"><slot /></div>
+</Tag>

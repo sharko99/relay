@@ -47,7 +47,6 @@ export function GeneralTab() {
             <Row label="Tauri" value={info.tauriVersion} />
           </dl>
         )}
-        <p className="text-[11px] text-subtle">Your workspace is plain YAML on disk.</p>
       </Section>
     </TabBody>
   );

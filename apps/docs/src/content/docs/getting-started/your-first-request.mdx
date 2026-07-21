@@ -1,0 +1,55 @@
+---
+title: Your first request
+description: Create a request, send it, and read the response, all from the keyboard.
+section: Getting Started
+banner: getting-started-your-first-request
+order: 3
+---
+
+This walks through a single send, start to finish.
+
+## Create a request
+
+Press <Kbd>⌘N</Kbd> to create a request. It appears in the sidebar under `requests/` and
+opens in the editor. New requests start as a `GET` with an empty URL.
+
+## Type a URL
+
+Click into the URL field and enter an address, for example `https://api.github.com/zen`.
+
+Two shortcuts save time here:
+
+- Type a method in front of the URL and Relay moves it into the method dropdown. Typing
+  `POST https://api.example.com/users` sets the method to `POST` and leaves the URL behind.
+- Paste a full `curl` command into the URL field and Relay splits it into method, headers,
+  and body.
+
+## Send it
+
+Press <Kbd>⌘↵</Kbd> to send. The response opens beside the request with its status, time,
+and size, followed by a formatted body. Switch to the **Headers** tab to see what came
+back. If a send is taking too long, <Kbd>⌘.</Kbd> stops it.
+
+<Callout type="note">
+  There is no save button. Relay writes your changes to disk a moment after you stop typing.
+  The request's file name follows its name, so renaming the request renames the file.
+</Callout>
+
+## Read the response
+
+The body is pretty-printed and syntax-highlighted for JSON. Click a value to copy it, or use
+the copy button for the whole body. Images render inline. Each send is added to the request's
+history, so you can reopen an earlier response and compare.
+
+## Where to go next
+
+You now have a working request. From here:
+
+<CardGrid>
+  <Card title="The request editor" href="/docs/requests/the-request-editor">
+    Params, headers, body types, and auth.
+  </Card>
+  <Card title="Routines" href="/docs/routines/introduction">
+    Chain this request with others into a flow.
+  </Card>
+</CardGrid>

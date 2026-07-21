@@ -1,0 +1,36 @@
+---
+interface Props {
+  type?: 'note' | 'tip' | 'warning' | 'important';
+  title?: string;
+}
+const { type = 'note', title } = Astro.props;
+
+const STYLE = {
+  note: { border: 'border-l-accent', label: 'Note', color: 'text-accent' },
+  tip: { border: 'border-l-method-get', label: 'Tip', color: 'text-method-get' },
+  warning: {
+    border: 'border-l-method-post',
+    label: 'Warning',
+    color: 'text-method-post',
+  },
+  important: {
+    border: 'border-l-method-delete',
+    label: 'Important',
+    color: 'text-method-delete',
+  },
+}[type];
+---
+
+<aside
+  class:list={[
+    'my-5 rounded-r-card border border-l-2 border-border bg-surface-2/60 px-4 py-3 text-[14.5px] leading-relaxed [&>p]:my-0 [&>p+p]:mt-2',
+    STYLE.border,
+  ]}
+>
+  <p class:list={['mb-1 text-xs font-semibold uppercase tracking-wider', STYLE.color]}>
+    {title ?? STYLE.label}
+  </p>
+  <div class="text-muted [&_a]:text-accent [&_code]:rounded [&_code]:border [&_code]:border-border [&_code]:bg-surface [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.86em]">
+    <slot />
+  </div>
+</aside>

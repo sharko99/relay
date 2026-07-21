@@ -1,0 +1,52 @@
+---
+title: Installation
+description: Download Relay, open it for the first time, and find your workspace on disk.
+section: Getting Started
+banner: getting-started-installation
+order: 2
+---
+
+Relay is a desktop app. Download the latest release, open it, and it creates a workspace
+for you on first launch.
+
+## Download
+
+Grab the newest build from the [releases page](https://github.com/relay-sh/relay/releases).
+Open the downloaded app the way you open any other. On macOS the first launch may ask you
+to confirm, since the app comes from outside the App Store.
+
+## First launch
+
+On first open, Relay creates a workspace at `~/Relay` and seeds it with a few starter
+files so you have something to look at. You will find:
+
+- `requests/`, `routines/`, and `vaults/` directories, ready for your own files.
+- `llms.txt` and `CLAUDE.md` at the root. These document the on-disk formats for any
+  agent working in the workspace. They are refreshed when you update Relay.
+
+Everything under `~/Relay` is yours to read and edit. A separate `.relay/` directory holds
+response history and other disposable state; it is safe to ignore and is meant to stay out
+of version control.
+
+<Callout type="tip">
+  You can keep a workspace anywhere. Use **File → Open Workspace** to point Relay at a
+  different folder, or **File → New Workspace** to start a fresh one. A developer who works
+  on several projects can keep a separate workspace per project.
+</Callout>
+
+## Updating
+
+New versions are published on the releases page. When you update, Relay refreshes the
+bundled `llms.txt` and `CLAUDE.md` guides in your workspace to match the new version. Your
+own files are never touched.
+
+## Next
+
+<CardGrid>
+  <Card title="Send your first request" href="/docs/getting-started/your-first-request">
+    Create a request, send it, and read the response.
+  </Card>
+  <Card title="The workspace" href="/docs/core-concepts/workspace">
+    See how requests, routines, and vaults are laid out on disk.
+  </Card>
+</CardGrid>

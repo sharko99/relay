@@ -260,7 +260,7 @@ export function FindReplace({
         return new Set([...cur].filter((id) => !touched.has(id.slice(0, id.lastIndexOf('#')))));
       });
       setStatus(
-        `Replaced ${replaced}${stale ? ` · ${stale} field${stale === 1 ? '' : 's'} changed on disk — search again` : ''}`,
+        `Replaced ${replaced}${stale ? ` · ${stale} field${stale === 1 ? '' : 's'} changed on disk; search again` : ''}`,
       );
     } finally {
       setBusy(false);
@@ -363,7 +363,7 @@ export function FindReplace({
         <div className="max-h-[48vh] overflow-y-auto py-1">
           {!query && (
             <p className="px-4 py-5 text-center text-[12px] text-subtle">
-              Search step names, URLs, headers, bodies, rules and settings — linked steps search
+              Search step names, URLs, headers, bodies, rules and settings. Linked steps search
               their sidebar request.
             </p>
           )}

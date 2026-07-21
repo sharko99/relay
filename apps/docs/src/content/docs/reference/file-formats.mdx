@@ -1,0 +1,242 @@
+---
+title: File formats
+description: The YAML shape of request, routine, and vault files on disk.
+section: Reference
+banner: reference-file-formats
+order: 2
+---
+
+Every object in a workspace is a YAML file. This is the shape of each one. The same details ship
+inside every workspace as `llms.txt`, so an agent working in the folder has them too.
+
+Shared rules: every top-level file carries `schemaVersion: 1`, uses camelCase field names, and has
+a stable `id`. Enum values are lowercase, apart from HTTP methods. The file name follows the
+object's `name`.
+
+## Request files
+
+A request is one `*.relay.yaml` file.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemaVersion` | int | Always `1`. |
+| `id` | string | A UUID. Stable identity for history and references. |
+| `name` | string | Display name, which drives the file name. |
+| `request` | object | The request itself. |
+
+The `request` object:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `method` | string | Such as `GET` or `POST`. |
+| `url` | string | May contain references in a routine. |
+| `headers` | KeyValue[] | Each `{ name, value, enabled }`. |
+| `query` | KeyValue[] | Query parameters, same shape. |
+| `body` | object | A tagged union, below. |
+| `options` | object | Transport options, below. |
+| `auth` | object | Optional. Omit for none. |
+
+A `KeyValue` is `{ name, value, enabled }`, where `enabled` defaults to `true` and lets a row be
+turned off without deleting it.
+
+Options and their defaults: `timeoutMs` (`30000`), `followRedirects` (`true`), `maxRedirects`
+(`10`), `verifyTls` (`true`), `useCookies` (`true`).
+
+### Auth
+
+`auth` is keyed by `type`, applied to the outgoing request at send time:
+
+- `{ type: none }`, the default. Omit the field entirely.
+- `{ type: bearer, token }`.
+- `{ type: basic, username, password }`, encoded at send.
+- `{ type: apiKey, key, value, in }`, where `in` is `header` or `query`.
+
+### Body
+
+`body` is keyed by `type`, with the payload under `value`:
+
+- `{ type: none }`
+- `{ type: text, value: { text, contentType } }`
+- `{ type: json, value: { text } }`, where `text` is the raw JSON string.
+- `{ type: form, value: { fields } }`, a list of `KeyValue`.
+- `{ type: multipart, value: { fields } }`, where a field with a `filePath` is uploaded as a file.
+- `{ type: file, value: { path, contentType } }`, sending the file at `path` as the raw body.
+- `{ type: graphql, value: { query, variables } }`, sent as a JSON POST.
+
+### Example
+
+```yaml
+schemaVersion: 1
+id: 8f3c2b10-6a44-4e2f-9c1a-2d7e5b0f1a23
+name: Create issue
+request:
+  method: POST
+  url: https://api.github.com/repos/{{owner}}/{{repo}}/issues
+  headers:
+    - name: Authorization
+      value: Bearer {{githubToken}}
+      enabled: true
+  query: []
+  body:
+    type: json
+    value:
+      text: |-
+        { "title": "Found a bug" }
+  options:
+    timeoutMs: 30000
+    followRedirects: true
+    maxRedirects: 10
+    verifyTls: true
+```
+
+## Routine files
+
+A routine is one `*.routine.yaml` file: an ordered list of steps, with branches nested inside `if`
+steps.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemaVersion` | int | Always `1`. |
+| `id` | string | A UUID. |
+| `name` | string | Drives the file name. |
+| `config` | object | Execution settings. |
+| `steps` | Step[] | The flow. |
+| `vaultPath` | string \| null | The vault this routine runs against. |
+| `variant` | string \| null | The variant within that vault. |
+
+Config and defaults: `defaultDelayMs` (`10`), `continueOnError` (`false`), `retryAttempts` (`0`),
+`retryBackoffMs` (`500`), `inputs` (`[]`), `defaultHeaders` (`[]`), `maxDurationMs` (`0`). Each
+input is `{ name, default }`.
+
+### Steps
+
+Every step has an `id` unique within the file, a `name`, and a `kind`. The file `kind` and the
+label you see in the app differ for a few:
+
+| `kind` | In the app | Fields |
+| --- | --- | --- |
+| `request` | Request | `request`, optional `sourceId`, optional `frozen` |
+| `subroutine` | Routine | `sourceId`, optional `inputs` |
+| `extract` | Extract | `captures: [{ var, path }]` |
+| `delay` | Wait | `ms` |
+| `select` | Select | `source`, `label`, `capture` |
+| `prompt` | Ask | `var`, `label`, optional `default` |
+| `condition` | If | `condition`, `thenBranch`, `elseBranch` |
+| `assert` | Assert | `condition` |
+
+A `condition` has a `combinator`, one of `and`, `or`, `xor`, and a list of `rules`, each
+`{ left, op, right }`. The `op` is one of `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`,
+`exists`, `notExists`.
+
+### Example
+
+```yaml
+schemaVersion: 1
+id: 2b9a7c41-0e33-4d88-b6a2-9f10c4e5a7d1
+name: Signup flow
+config:
+  defaultDelayMs: 10
+  inputs:
+    - name: email
+      default: user@example.com
+steps:
+  - kind: request
+    id: 1c0e-login
+    name: Login
+    request:
+      method: POST
+      url: "{{baseUrl}}/auth/login"
+      body:
+        type: json
+        value:
+          text: '{"email": "{{inputs.email}}"}'
+  - kind: extract
+    id: 2d1f-capture
+    name: Capture token
+    captures:
+      - var: token
+        path: login.body.access_token
+  - kind: condition
+    id: 3e2a-authed
+    name: If authorized
+    condition:
+      combinator: and
+      rules:
+        - left: login.status
+          op: eq
+          right: "200"
+    thenBranch:
+      - kind: request
+        id: 4f3b-list
+        name: List projects
+        request:
+          method: GET
+          url: "{{baseUrl}}/projects"
+          headers:
+            - name: Authorization
+              value: Bearer {{token}}
+              enabled: true
+    elseBranch: []
+```
+
+## Vault files
+
+A vault is one `*.vault.yaml` file: variants as columns, keys as rows.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemaVersion` | int | Always `1`. |
+| `id` | string | A UUID, used to key keychain secrets. |
+| `name` | string | Drives the file name. |
+| `variants` | Variant[] | The environment columns. |
+| `keys` | VaultKey[] | The variable rows. |
+| `oauth` | object | Optional OAuth 2.0 settings, holding no secrets. |
+
+A `Variant` is `{ id, name, isDefault }`, with exactly one default. A `VaultKey` is
+`{ key, secret, cells }`. A `Cell` is `{ variant, kind }`, where `kind` is one of:
+
+- `{ type: value, value }`, a literal.
+- `{ type: secret }`, stored in the keychain, not the file.
+- `{ type: inherit, from }`, taking the value from another variant.
+
+### Example
+
+```yaml
+schemaVersion: 1
+id: c4d5e6f7-1234-4abc-9def-0123456789ab
+name: Main
+variants:
+  - id: v-dev
+    name: Development
+    isDefault: true
+  - id: v-prod
+    name: Production
+    isDefault: false
+keys:
+  - key: baseUrl
+    secret: false
+    cells:
+      - variant: v-dev
+        kind:
+          type: value
+          value: http://localhost:3000
+      - variant: v-prod
+        kind:
+          type: value
+          value: https://api.example.com
+  - key: apiToken
+    secret: true
+    cells:
+      - variant: v-dev
+        kind:
+          type: secret
+      - variant: v-prod
+        kind:
+          type: inherit
+          from: v-dev
+```
+
+<Callout type="important">
+  A secret cell records only that the key is a secret. The value lives in the OS keychain and is
+  never written to the file.
+</Callout>

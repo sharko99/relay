@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "banners": "node scripts/banners/render.mjs",
+    "promo": "node scripts/promo/render.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -39,6 +41,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "playwright-core": "^1.61.1",
     "tailwindcss": "^4.1.0",
     "typescript": "~5.8.3",
     "vite": "^7.0.4",

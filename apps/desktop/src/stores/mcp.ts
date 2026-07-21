@@ -8,6 +8,7 @@ import type {
   McpToolResult,
 } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
+import { useGuides } from './guides';
 import { useToast } from './toast';
 import { activeEnv, useVaults } from './vaults';
 import { useWorkspace } from './workspace';
@@ -164,7 +165,10 @@ export const useMcp = create<McpState>((set, get) => ({
     }
   },
 
-  openManager: () => set({ managerOpen: true }),
+  openManager: () => {
+    useGuides.getState().maybeAutoOpen('mcp');
+    set({ managerOpen: true });
+  },
   closeManager: () => set({ managerOpen: false }),
 }));
 

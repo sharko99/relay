@@ -1,0 +1,58 @@
+---
+title: Running routines
+description: Run the whole flow or a single step, pace it, retry on network errors, and freeze results.
+section: Routines
+banner: routines-running-routines
+order: 4
+---
+
+## Run the whole flow
+
+Press **Run** to execute the routine top to bottom, descending into the branch each **If** step
+chooses. A progress strip shows each step's result as it happens. <Kbd>Esc</Kbd> cancels the
+run, dropping any request in flight or wait in progress right away.
+
+## Run a single step
+
+You do not have to run everything to test one step. From a step's menu on the canvas:
+
+- **Run this step** runs just that step.
+- **Run from start to here** runs the flow up to and including it.
+
+If a step depends on values that have not been produced yet, Relay says so before running.
+
+## Freezing a result
+
+A request step can be **frozen** to serve its last recorded response instead of sending again.
+Freeze the steps you have already run, then re-run the whole flow to work on the later steps
+without re-spending an expensive or rate-limited call. Unfreeze when you want it live again.
+
+## Settings
+
+A routine's settings, in the panel on the canvas, control how it runs:
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Default delay | `10` ms | Pause before each request after the first, to pace an API. |
+| Continue on error | off | Keep running after a step fails. |
+| Retry attempts | `0` | Extra sends after a network failure only. |
+| Retry backoff | `500` ms | Pause between retries. |
+| Max duration | `0` | A hard time budget for the whole run. `0` means unlimited. |
+| Inputs | none | Declared values, referenced as `{{inputs.name}}`. |
+| Default headers | none | Headers added to every request; a step's own header wins. |
+
+Retries apply to network failures, not to HTTP status codes. A `500` response is a result, so it
+does not retry and does not stop the run. Branch on it with an **If** or check it with an
+**Assert**.
+
+## Environment
+
+A routine can bind a vault and a variant, so it always runs against the same environment
+regardless of the active selection. Without a binding it uses whatever environment is active.
+
+## After a run
+
+Each step records its resolved request, response, timing, and any extracted values. Sent
+responses are added to request history, and the routine's latest run is saved. Reopen the
+routine and its last run is restored onto the canvas. Secret values are redacted from everything
+that is saved.

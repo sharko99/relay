@@ -180,15 +180,11 @@ export function RefPeekPopover({
         ))}
 
       {result.kind === 'pending' && (
-        <p className="px-2.5 py-2 text-[11px] text-muted">
-          {result.note}. Run it to peek the value here.
-        </p>
+        <p className="px-2.5 py-2 text-[11px] text-muted">{result.note}.</p>
       )}
 
       {result.kind === 'unknown' && (
-        <p className="px-2.5 py-2 text-[11px] text-muted">
-          Nothing resolves this reference — the run would fail on it.
-        </p>
+        <p className="px-2.5 py-2 text-[11px] text-muted">Nothing resolves this reference.</p>
       )}
     </div>,
     document.body,

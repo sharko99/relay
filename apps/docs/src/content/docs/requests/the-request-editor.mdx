@@ -1,0 +1,51 @@
+---
+title: The request editor
+description: Method, URL, params, headers, and options, in a layout that stays out of the way.
+section: Requests
+banner: requests-the-request-editor
+order: 1
+---
+
+A request has a method, a URL, and a set of tabs for everything else: **Params**, **Headers**,
+**Body**, **Auth**, and **Options**.
+
+## Method and URL
+
+Set the method from the dropdown, or type it in front of the URL and Relay moves it into the
+dropdown for you. Typing `DELETE https://api.example.com/users/42` sets the method and leaves
+the path in the URL field.
+
+Paste a `curl` command into the URL and Relay reads the method, headers, and body out of it.
+
+## Params and headers
+
+The **Params** tab edits the query string, and it stays in sync with the URL: add a parameter
+in either place and the other updates. The **Headers** tab works the same way, as a list of
+`name` and `value` rows.
+
+Each row has a checkbox. Turning a row off keeps it in the file but leaves it out of the
+request, which is handy for a header you want to toggle without retyping.
+
+<Callout type="tip">
+  Any field that takes text accepts a <code>{'{{reference}}'}</code>. Inside a routine those
+  resolve to step outputs, variables, inputs, and vault values at send time. See
+  [the reference grammar](/docs/reference/reference-grammar).
+</Callout>
+
+## Options
+
+The **Options** tab holds the transport settings for the request:
+
+| Option | Default | Notes |
+| --- | --- | --- |
+| Timeout | `30000` ms | How long to wait before giving up. |
+| Follow redirects | on | Follow `3xx` responses. |
+| Max redirects | `10` | Cap on redirects followed. |
+| Verify TLS | on | Turn off only to reach a server with a self-signed certificate. |
+| Cookies | on | Use the shared session cookie jar for this request. |
+
+## Auth
+
+The **Auth** tab sets bearer, basic, or API key authentication. It is applied when the request
+is sent rather than stored as a header, so it stays out of your headers list. See
+[Authentication](/docs/requests/authentication).

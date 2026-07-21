@@ -1,0 +1,15 @@
+---
+interface Props {
+  section: string;
+  title: string;
+}
+const { section, title } = Astro.props;
+---
+
+<nav aria-label="Breadcrumb" class="mb-3 flex items-center gap-1.5 text-xs text-subtle">
+  <a href="/docs/getting-started/introduction" class="transition-colors hover:text-fg">Docs</a>
+  <span aria-hidden="true">/</span>
+  <span>{section}</span>
+  <span aria-hidden="true">/</span>
+  <span class="text-muted">{title}</span>
+</nav>

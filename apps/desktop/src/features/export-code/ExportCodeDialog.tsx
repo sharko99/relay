@@ -153,7 +153,7 @@ function Dialog({ target }: { target: ExportCodeTarget }) {
       <div className="mb-4 grid grid-cols-2 gap-2">
         <ModeCard
           title="Library"
-          caption="Drop src/ into an existing project and call the exported functions."
+          caption="Drop src/ into an existing project."
           selected={mode === 'library'}
           onSelect={() => setMode('library')}
         />

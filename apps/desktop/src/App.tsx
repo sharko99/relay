@@ -6,6 +6,7 @@ import { ToastHost } from '@/design-system/Toast';
 import { CommandPalette } from '@/features/command-palette/CommandPalette';
 import { VaultEditor } from '@/features/environments/VaultEditor';
 import { ExportCodeDialog } from '@/features/export-code/ExportCodeDialog';
+import { GuideModal } from '@/features/guides/GuideModal';
 import { McpManager } from '@/features/mcp/McpManager';
 import { SettingsModal } from '@/features/preferences/SettingsModal';
 import { maybeAutoNameOpen } from '@/features/requests/autoName';
@@ -37,6 +38,7 @@ import { useClaude } from '@/stores/claude';
 import { inEditable, useClipboard } from '@/stores/clipboard';
 import { confirmDialog } from '@/stores/confirm';
 import { useExportCode } from '@/stores/exportCode';
+import { useGuides } from '@/stores/guides';
 import { useMcp } from '@/stores/mcp';
 import { useRoutines } from '@/stores/routines';
 import { useRun } from '@/stores/run';
@@ -53,7 +55,7 @@ import { useWorkspace } from '@/stores/workspace';
 function confirmTrash(count: number): Promise<boolean> {
   return confirmDialog({
     title: count === 1 ? 'Move to Trash?' : `Move ${count} items to Trash?`,
-    message: 'Deleted items go to the system Trash — restore them from there if needed.',
+    message: 'Deleted items go to the system Trash.',
     confirmLabel: 'Move to Trash',
   });
 }
@@ -63,6 +65,11 @@ function confirmTrash(count: number): Promise<boolean> {
 function handleMenuAction(action: string) {
   const ws = useWorkspace.getState();
   const rt = useRoutines.getState();
+  // Guides carry a `guide:<id>` id built from the catalog (see menu.rs GUIDE_MENU).
+  if (action.startsWith('guide:')) {
+    useGuides.getState().open(action.slice('guide:'.length));
+    return;
+  }
   switch (action) {
     case 'new-request':
       void ws.createRequest();
@@ -132,6 +139,12 @@ function handleMenuAction(action: string) {
     case 'webhook-listener':
       void useWebhook.getState().openPanel();
       break;
+    case 'browse-guides':
+      useUI.getState().openSettings('help');
+      break;
+    case 'keyboard-shortcuts':
+      useUI.getState().openSettings('shortcuts');
+      break;
   }
 }
 
@@ -146,6 +159,7 @@ export function App() {
   const settingsTab = useUI((s) => s.settingsTab);
   const openRoutine = useRoutines((s) => s.openRoutine);
   const webhookOpen = useWebhook((s) => s.panelOpen);
+  const activeGuideId = useGuides((s) => s.activeId);
 
   // Send state lives per request id in the sends store; the open request's
   // slice drives this view.
@@ -198,6 +212,8 @@ export function App() {
       await useUndo.getState().sync();
       await useUI.getState().checkAi();
       await useClaude.getState().check();
+      // Once content is up, welcome a first-time user (shown once).
+      useGuides.getState().maybeAutoOpen('app');
     })();
   }, []);
 
@@ -502,6 +518,7 @@ export function App() {
       {mcpManagerOpen && <McpManager />}
       {cookiesOpen && <CookieManager />}
       {settingsTab && <SettingsModal />}
+      {activeGuideId && <GuideModal />}
       <ExportCodeDialog />
       <RunPromptOverlay />
       <CommandPalette onSend={send} />

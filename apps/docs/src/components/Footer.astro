@@ -1,0 +1,25 @@
+---
+import { SITE } from '../lib/site';
+import Logo from './Logo.astro';
+---
+
+<footer class="border-t border-border">
+  <div
+    class="mx-auto flex max-w-[90rem] flex-col gap-4 px-6 py-8 text-sm text-subtle sm:flex-row sm:items-center"
+  >
+    <div class="flex items-center gap-3">
+      <Logo />
+      <span class="text-xs">v{SITE.version}</span>
+    </div>
+    <nav class="flex flex-wrap items-center gap-x-5 gap-y-2 sm:ml-auto">
+      <a href={SITE.docsHome} class="transition-colors hover:text-fg">Documentation</a>
+      <a href="/docs/reference/reference-grammar" class="transition-colors hover:text-fg">Reference</a>
+      <a href={SITE.github} target="_blank" rel="noreferrer" class="transition-colors hover:text-fg">
+        GitHub
+      </a>
+      <a href={SITE.download} target="_blank" rel="noreferrer" class="transition-colors hover:text-fg">
+        Download
+      </a>
+    </nav>
+  </div>
+</footer>

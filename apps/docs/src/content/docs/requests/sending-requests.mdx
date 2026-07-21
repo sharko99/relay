@@ -1,0 +1,45 @@
+---
+title: Sending and responses
+description: Send a request, read the response, and work with history and cookies.
+section: Requests
+banner: requests-sending-requests
+order: 4
+---
+
+## Send and stop
+
+Press <Kbd>⌘↵</Kbd> to send the open request. While it is in flight, <Kbd>⌘.</Kbd> stops it.
+
+## The response
+
+The response opens beside the request. Above the body you get the status, the time it took,
+the response size, and the HTTP version. Two tabs hold the detail:
+
+- **Body**. JSON is pretty-printed and highlighted. Very large bodies skip highlighting to stay
+  responsive. Images render inline; other binary responses show a short label rather than raw
+  bytes.
+- **Headers**. Every response header, as click-to-copy rows.
+
+Copy the whole body with the copy button, or select part of it and copy that.
+
+## History
+
+Every send is saved to the request's history. Open an earlier entry to view its response, with
+its status and the time it ran. A banner lets you restore that request or jump back to the
+latest. When you reopen a request, Relay restores its last response so you pick up where you
+left off.
+
+## Cookies
+
+Relay keeps one session cookie jar in memory, shared by single sends and by routine steps. A
+login response's cookies ride along on later requests to the same site. The jar is cleared when
+you quit.
+
+Turn off **Cookies** in a request's Options to opt it out of the jar. To inspect what is stored,
+open **Tools → Cookies**, where cookies are grouped by domain and can be removed one at a time
+or all at once.
+
+<Callout type="note">
+  Changes save on their own, a moment after you stop typing. There is no save step before a
+  send.
+</Callout>

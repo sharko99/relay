@@ -45,7 +45,7 @@ export function RequestBar({
           value={request.url}
           spellCheck={false}
           autoComplete="off"
-          placeholder="https://api.example.com/v1/…  — or paste a curl command"
+          placeholder="https://api.example.com/v1/… or paste a curl command"
           onChange={(raw) => {
             // "GET https://…" pasted or typed in? Split the method off the URL.
             const split = splitMethodPrefix(raw);

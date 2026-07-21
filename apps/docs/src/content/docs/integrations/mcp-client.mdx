@@ -1,0 +1,42 @@
+---
+title: Connect to MCP servers
+description: Connect Relay to external MCP servers and invoke their tools.
+section: Integrations
+banner: integrations-mcp-client
+order: 3
+---
+
+Relay is also an MCP client. Connect it to an external MCP server and you can browse and call
+that server's tools from inside Relay.
+
+## Add a server
+
+Open **Tools → Manage MCP Servers** and add a server. Each one is a command Relay runs:
+
+- **Name**, for your reference.
+- **Command** and **Args**, the program to launch and its arguments.
+- **Env**, environment variables passed to it.
+
+On connect, Relay starts the command and speaks MCP to it over the process. Disconnecting stops
+the process.
+
+```yaml
+servers:
+  - id: fs-01
+    name: Filesystem
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-filesystem"
+      - /Users/me/project
+```
+
+## Use its tools
+
+Once connected, Relay shows the server's name and version, its tools, and its resources. Pick a
+tool to see its arguments, fill them in, and call it. The result comes back inline.
+
+<Callout type="note">
+  Client servers are things you connect to and invoke by hand. They are not wired into request or
+  routine execution.
+</Callout>

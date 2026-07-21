@@ -1,0 +1,35 @@
+---
+title: Refactoring routines
+description: Find and replace across a routine, and lift a step into a reusable request.
+section: Routines
+banner: routines-refactoring-routines
+order: 5
+---
+
+Two tools help a routine grow without turning into a mess.
+
+## Find and replace
+
+Press <Kbd>⌘F</Kbd> with a routine open to search across it: step names, URLs, headers, bodies,
+condition rules, and settings. Steps that reference a saved request search that source file too,
+so a value in a linked request still turns up.
+
+Toggle case sensitivity, and replace one match at a time or all at once. When you search for a
+value that matches a single vault key, Relay offers to replace it with the `{{key}}` reference
+instead of the literal, which is an easy way to move a hardcoded value into an environment. If a
+linked file changed on disk, Relay flags the stale field so you notice.
+
+## Extract to sidebar
+
+A request step that started life inside a routine often deserves to be a real request you can
+reuse. **Extract to sidebar**, from the step's menu, turns it into a standalone request under
+`requests/`.
+
+References are handled with care: vault references stay as references, since the new request can
+resolve them too, while references that only make sense inside the routine are inlined to their
+current values.
+
+<Callout type="tip">
+  The reverse also works. A request step can reference a saved request by id, so you can build a
+  request once and point several routines at it.
+</Callout>

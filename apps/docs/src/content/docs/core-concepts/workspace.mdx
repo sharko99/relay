@@ -1,0 +1,65 @@
+---
+title: The workspace
+description: How Relay lays out requests, routines, and vaults as plain files on disk.
+section: Core Concepts
+banner: core-concepts-workspace
+order: 1
+---
+
+A workspace is a folder. By default it lives at `~/Relay`, and everything you create inside
+Relay is a file within it. The files are the source of truth, which is why a workspace works
+with git, syncs through file-sharing tools, and is safe to edit by hand.
+
+## Layout
+
+```text
+~/Relay/
+├── relay.workspace.yaml        # workspace manifest (name, schema version)
+├── requests/                   # one request per file; folders are directories
+│   ├── List users.relay.yaml
+│   ├── GitHub/
+│   │   └── Create issue.relay.yaml
+│   └── .order.yaml             # optional manual ordering for this folder
+├── routines/                   # one routine per file
+│   └── Signup flow.routine.yaml
+├── vaults/
+│   └── Main.vault.yaml         # one vault per file
+├── mcp.relay.yaml              # optional MCP configuration
+├── llms.txt                    # bundled guide to the on-disk formats
+└── .relay/                     # internal state, safe to gitignore
+    └── history.db              # response history, routine runs, webhook captures
+```
+
+`requests/`, `routines/`, and `vaults/` are always present. A folder in the sidebar is a real
+directory on disk, so the tree you see matches the tree in your file manager.
+
+## File names follow names
+
+The file name is derived from the object's visible name. Rename a request from `List users`
+to `List active users` and Relay renames the file to match. If two siblings would collide,
+Relay adds a ` 2`, ` 3` suffix to both the file and the stored name so nothing is overwritten.
+
+## Ordering
+
+Within a folder, items sort folders-first and then alphabetically. To pin a custom order,
+Relay keeps an optional `.order.yaml` in the directory: a list of file names, in the order you
+arranged them. Entries it lists come first, in that order; anything else falls back to the
+default sort. Editing it by hand is fine.
+
+## Editing from outside
+
+Relay watches the workspace for changes. If you edit a request in your code editor, or pull a
+change in git, Relay reloads the open file to match. The version on disk wins. Relay filters
+out its own writes, so autosaves never bounce back at you.
+
+<Callout type="note">
+  Do not hand-edit anything under `.relay/`. It holds response history and run state in a
+  SQLite database, which Relay manages for you.
+</Callout>
+
+## Deleting is recoverable
+
+Deleting a request or routine moves the file to the system Trash, so you can restore it. In
+the app, <Kbd>⌘⌫</Kbd> asks for confirmation first; a right-click **Delete** is treated as
+deliberate and skips the prompt. Emptying a vault is permanent, since its secrets are purged
+from the keychain, and it always confirms.

@@ -408,7 +408,6 @@ function AuthEditor({
               inputClassName={cn(fieldClass, 'font-sans')}
             />
           </div>
-          <p className="text-[11px] text-subtle">Encoded into the Authorization header at send.</p>
         </div>
       )}
 
@@ -453,7 +452,6 @@ function AuthEditor({
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-subtle">Sent as a {auth.in} at send time.</p>
         </div>
       )}
     </div>

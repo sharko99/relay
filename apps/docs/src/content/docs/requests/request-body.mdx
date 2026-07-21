@@ -1,0 +1,42 @@
+---
+title: Request body
+description: JSON, GraphQL, form, multipart, raw text, and file bodies.
+section: Requests
+banner: requests-request-body
+order: 2
+---
+
+The **Body** tab picks how the request carries its payload. Choose a type and Relay sets the
+matching `Content-Type` for you.
+
+## Body types
+
+| Type | Content-Type | Notes |
+| --- | --- | --- |
+| None | none | No body. |
+| JSON | `application/json` | A raw JSON string, highlighted and checked as you type. |
+| GraphQL | `application/json` | A query and variables, sent as a JSON POST. |
+| Text | your choice | Any raw text with a content type you set. |
+| Form | `application/x-www-form-urlencoded` | Key and value rows. |
+| Multipart | `multipart/form-data` | Rows that can carry a value or a file. |
+| File | your choice | Send a file from disk as the raw body. |
+
+## Switching types keeps your data
+
+When you switch between related types, Relay carries the data across: JSON to Text, Text to
+Form, Form to Multipart, and back. When the new type cannot hold the old data, Relay keeps it
+in memory and shows an indicator, so switching back restores it rather than losing it.
+
+## JSON and GraphQL
+
+The JSON editor highlights the body and flags syntax errors as you write. GraphQL splits into
+a query and a variables block, and can introspect the endpoint using the request's own URL,
+headers, and auth, so you get completion against the real schema.
+
+## Files
+
+The **File** body sends a file from disk as the raw request body, with a content type you set.
+In **Multipart**, a field becomes a file part when you give it a file instead of a value.
+
+File paths are absolute, and a leading `~` expands to your home directory. Inside a routine the
+path may use a <code>{'{{reference}}'}</code>, resolved at send time like any other field.

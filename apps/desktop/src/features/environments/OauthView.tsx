@@ -38,8 +38,7 @@ export function OauthView({
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
         <p className="max-w-md text-xs text-muted">
-          Configure an OAuth2 provider to fetch tokens per environment. Tokens are stored in the
-          keychain and fill a vault key your requests reference.
+          Configure an OAuth2 provider to fetch tokens per environment.
         </p>
         <button
           type="button"

@@ -1,0 +1,75 @@
+---
+title: Steps
+description: The eight kinds of step, from sending a request to pausing for input.
+section: Routines
+banner: routines-steps
+order: 2
+---
+
+Every step has a name, which becomes its handle in references, and a kind. Add one from the
+step picker on the canvas.
+
+| Step | What it does |
+| --- | --- |
+| Request | Sends an HTTP request. |
+| Routine | Runs another routine as a nested sub-flow. |
+| Extract | Reads values from earlier responses into variables. |
+| Wait | Pauses for a set number of milliseconds. |
+| Select | Pauses so you can pick one item from a list. |
+| Ask | Pauses so you can enter a value. |
+| If | Runs one of two branches based on a condition. |
+| Assert | Fails the run unless a condition holds. |
+
+## Request
+
+Sends an HTTP request, the same shape as a request in the sidebar. A request step can either
+hold its own copy or **reference** a saved request by id. A referenced step mirrors the source,
+so editing the saved request updates the step; if the source is deleted, the step is skipped
+rather than failing the run.
+
+A request step can also be **frozen**. A frozen step serves its last recorded response instead
+of sending, which lets you re-run a whole flow without spending an expensive or rate-limited
+call again. Freeze it from the canvas once it has a response.
+
+## Routine
+
+Runs another routine, by reference, as a nested sub-flow. It always runs the live source, never
+a copy, so edits to the child show up here. You can bind the child's inputs to values from this
+routine's context. The child's captured variables and final response are available under this
+step's slug, like `{{checkout.total}}`. A reference cycle fails the run.
+
+## Extract
+
+Reads one or more values out of earlier responses into named variables. Each capture is a
+variable name and a path into the run context, for example `token` from `login.body.access_token`.
+A path may itself contain a reference, so you can index into an array by a value chosen at run
+time.
+
+## Wait
+
+Pauses the run for a set number of milliseconds. Use it to pace an API that rejects rapid calls,
+on top of the per-request delay in the routine's settings.
+
+## Select and Ask
+
+Both pause the run and wait for you.
+
+- **Select** shows a list built from an array in the run context. You give it the path to the
+  array and a label template, where `{{item.field}}` fills in each row, and it stores the item
+  you pick.
+- **Ask** shows a single prompt and stores what you type, with an optional default.
+
+If you dismiss either without answering, the step is skipped and the run stops.
+
+## If and Assert
+
+Both evaluate a [condition](/docs/routines/conditions-and-assertions).
+
+- **If** runs its `then` branch when the condition holds and its `else` branch when it does not.
+- **Assert** is a check: if the condition does not hold, the step fails, which stops the run
+  unless the routine is set to continue on error. The failure names the rules that did not hold
+  and what their left side resolved to.
+
+<Callout type="tip">
+  For the exact YAML of each step kind, see [File formats](/docs/reference/file-formats).
+</Callout>

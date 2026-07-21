@@ -1,0 +1,125 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import '@fontsource-variable/inter';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
+import '../styles/globals.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** Full-bleed pages (landing) skip the docs chrome max-width. */
+  wide?: boolean;
+}
+
+const {
+  title,
+  description = 'Relay is a keyboard-first, file-based API client. Requests, routines, and secrets as plain files you own.',
+} = Astro.props;
+
+const pageTitle = title ? `${title} · Relay` : 'Relay · A keyboard-first API client';
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonical} />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={description} />
+
+    {/*
+      Set the theme before first paint to avoid a flash. View transitions swap
+      in a fresh <html> without the attribute, so re-apply after every swap.
+    */}
+    <script is:inline>
+      (() => {
+        const applyTheme = () => {
+          try {
+            const saved = localStorage.getItem('relay-theme');
+            const theme =
+              saved ??
+              (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-theme', theme);
+          } catch {
+            document.documentElement.setAttribute('data-theme', 'light');
+          }
+        };
+        applyTheme();
+        document.addEventListener('astro:after-swap', applyTheme);
+      })();
+    </script>
+
+    <ClientRouter />
+  </head>
+  <body>
+    <slot />
+
+    {/* Copy buttons on code blocks, re-run after each view transition. */}
+    <script>
+      function addCopyButtons() {
+        for (const pre of document.querySelectorAll<HTMLElement>('pre.astro-code')) {
+          if (pre.dataset.copyReady) continue;
+          pre.dataset.copyReady = 'true';
+          pre.style.position = 'relative';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'code-copy';
+          btn.setAttribute('aria-label', 'Copy code');
+          btn.textContent = 'Copy';
+          btn.addEventListener('click', async () => {
+            const code = pre.querySelector<HTMLElement>('code');
+            await navigator.clipboard.writeText(code ? code.innerText : pre.innerText);
+            btn.textContent = 'Copied';
+            setTimeout(() => {
+              btn.textContent = 'Copy';
+            }, 1400);
+          });
+          pre.appendChild(btn);
+        }
+      }
+      addCopyButtons();
+      document.addEventListener('astro:page-load', addCopyButtons);
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  .code-copy {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--fg-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.2rem 0.5rem;
+    opacity: 0;
+    cursor: pointer;
+    transition:
+      opacity 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease;
+  }
+  pre.astro-code:hover .code-copy,
+  .code-copy:focus-visible {
+    opacity: 1;
+  }
+  .code-copy:hover {
+    color: var(--fg);
+    border-color: var(--border-strong);
+  }
+</style>

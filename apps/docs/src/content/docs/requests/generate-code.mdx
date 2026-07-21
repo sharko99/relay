@@ -1,0 +1,40 @@
+---
+title: Generate code
+description: Copy a request as cURL or fetch, or export a runnable TypeScript project.
+section: Requests
+banner: requests-generate-code
+order: 5
+---
+
+Relay can turn a request or a routine into code you run elsewhere.
+
+## Copy a snippet
+
+From the command palette, **Copy as cURL** and **Copy as fetch** put a snippet on your
+clipboard for the open request. The fetch generator handles JSON, GraphQL, text, form, and
+multipart bodies. References are left in place as `{{name}}`, so you can see where each value
+comes from.
+
+## Export code
+
+**File → Export → Code** turns the open routine, or the open request, into a small TypeScript
+or JavaScript codebase. The dialog offers two shapes:
+
+- **Library**. A `src/` folder to drop into an existing project.
+- **Runnable project**. A standalone folder with a `package.json` and an entry point you start
+  with `npm start`.
+
+Two options tune the output:
+
+- **Zero dependencies** writes a small `.env` loader by hand instead of pulling in a package,
+  when the code needs environment values.
+- **Include secret values in .env** writes the real secret values into the generated `.env`.
+  This one asks for confirmation first, since it takes values out of the keychain.
+
+<Callout type="warning">
+  Export uses each step's recorded response to infer types. If a step has never run, the
+  dialog flags it and offers to run the missing steps or send the request once first.
+</Callout>
+
+Relay ships a TypeScript emitter today. For sharing a whole workspace with another tool, see
+[Exporting](/docs/import-export/exporting).

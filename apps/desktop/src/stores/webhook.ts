@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { captureToRequest } from '@/features/webhook/captureUtils';
 import { commands, unwrap, type WebhookCapture, type WebhookConnState } from '@/ipc';
+import { useGuides } from './guides';
 import { useToast } from './toast';
 
 // The webhook listener: one channel URL per workspace, one inbox. The panel
@@ -95,6 +96,7 @@ export const useWebhook = create<WebhookState>((set, get) => ({
       anchorPath: null,
     });
     set({ panelOpen: true, unread: 0 });
+    useGuides.getState().maybeAutoOpen('webhook');
     void ensureUrl(set, get);
     if (!get().loaded) {
       const root = useWorkspace.getState().root;

@@ -1,0 +1,75 @@
+---
+title: The reference grammar
+description: How double-brace references resolve to step outputs, variables, inputs, and vault values.
+section: Reference
+banner: reference-reference-grammar
+order: 1
+---
+
+A reference is text wrapped in double braces, like `{{baseUrl}}`. Inside a routine, Relay
+interpolates references at send time across every text surface of a request: the URL, header and
+query values, body text, form and multipart values, the file path, and a GraphQL query and its
+variables.
+
+If a reference cannot resolve, the step fails. Broken flows fail loudly rather than sending
+something wrong.
+
+## Step slugs
+
+A step is referenced by its slug, which is its name turned into camelCase: split on
+non-alphanumeric characters, lowercase the first word, and capitalize the rest. Matching on the
+first segment is case-insensitive.
+
+| Name | Slug |
+| --- | --- |
+| `Login` | `login` |
+| `Get profile` | `getProfile` |
+| `List projects` | `listProjects` |
+| `Create OAuth Token` | `createOauthToken` |
+
+## Sources
+
+| Reference | Resolves to |
+| --- | --- |
+| `{{slug.status}}` | The HTTP status code of that request step. |
+| `{{slug.durationMs}}` | How long that request took, in milliseconds. |
+| `{{slug.headers.name}}` | A response header value, matched case-insensitively. |
+| `{{slug.headers}}` | All response headers, as a lowercase-keyed object. |
+| `{{slug.body}}` | The whole response body, parsed as JSON when possible. |
+| `{{slug.body.path.to.field}}` | A dot path into the JSON body. Array indices are numbers, like `slug.body.items.0.id`. |
+| `{{var}}` | A variable captured by an Extract, Select, or Ask step. Object variables take a dot path. |
+| `{{sub.field}}` | A Routine step's output: a child variable, or its final response as `{{sub.body.x}}`, `{{sub.status}}`. |
+| `{{inputs.name}}` | A declared routine input from the settings. |
+| `{{name}}` | A vault value, by its bare key name. |
+| `{{$.path.to.field}}` | Shorthand for the last request step's body. |
+
+## Precedence
+
+When a name could mean more than one thing, Relay resolves it in this order, highest first:
+
+1. Step slugs.
+2. Captured variables, from Extract, Select, and Ask steps, and routine inputs.
+3. Vault values.
+
+So an extracted variable named `token` shadows a vault key named `token`. Vault values resolve
+only as a single bare name, with no dot path, and sit at the bottom.
+
+## Dynamic paths
+
+An Extract step's path may itself contain a reference, so the segment is chosen at run time:
+
+```text
+login.body.items.{{idx}}.id
+```
+
+A path that is a single fully-wrapped reference, like `{{token}}`, keeps its plain meaning and is
+not resolved twice.
+
+## Select labels
+
+In a Select step, the label template binds `{{item.field}}` to each element of the array as the
+options are drawn, so you see a readable list to choose from:
+
+```text
+{{item.name}} ({{item.id}})
+```

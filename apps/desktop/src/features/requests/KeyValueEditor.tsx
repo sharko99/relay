@@ -179,7 +179,7 @@ function Row({
       {duplicate && (
         <span
           className="flex size-6 shrink-0 items-center justify-center text-status-redirect"
-          title="Duplicate name — both rows are sent"
+          title="Duplicate name; both rows are sent"
         >
           <WarningCircleIcon size={12} aria-hidden />
         </span>

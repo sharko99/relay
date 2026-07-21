@@ -101,7 +101,7 @@ export function RoutineSettings() {
 
         <Field
           label="Retry failed sends"
-          hint="Network failures only — HTTP statuses are responses; branch on them with an If."
+          hint="Network failures only. HTTP statuses are responses; branch on them with an If."
         >
           <div className="flex items-center gap-2">
             <select
@@ -134,7 +134,7 @@ export function RoutineSettings() {
           hint={
             config.inputs.length > 0
               ? `Reference as {{inputs.${config.inputs[0]?.name.trim() || 'name'}}} anywhere in the routine.`
-              : 'Declared values this routine takes — reference as {{inputs.name}}.'
+              : 'Declared values this routine takes. Reference as {{inputs.name}}.'
           }
         >
           <InputsEditor inputs={config.inputs} onChange={(inputs) => patch({ inputs })} />

@@ -1,0 +1,51 @@
+---
+title: Introduction to routines
+description: A routine runs a sequence of requests, passing values between them and branching on results.
+section: Routines
+banner: routines-introduction
+order: 1
+---
+
+A routine is an ordered flow of steps. It runs top to bottom on a canvas: send a request, read
+a value out of the response, use it in the next request, branch when you need to, and pause to
+ask you for a choice.
+
+Routines are for the things you do more than once: a signup flow, a login followed by a series
+of authenticated calls, a nightly smoke test of an API. Each is a single `*.routine.yaml` file.
+
+## The canvas
+
+Steps lay out left to right. Add a step from the picker, connect it, and press **Run**. A
+progress strip streams each step's result as it happens, and you can stop a run at any time
+with <Kbd>Esc</Kbd>.
+
+## Passing values
+
+Steps share a run context. A request step's response is available to every later step by the
+step's slug, so `{{login.body.token}}` reads the `token` field from the response of a step named
+`Login`. An **Extract** step can pull a value into a plain variable, and a **Select** or **Ask**
+step captures a choice from you. All of it flows through
+[the reference grammar](/docs/reference/reference-grammar).
+
+## Branching
+
+There is no separate diagram for branches. An **If** step holds a `then` and an `else` list of
+steps, and the run descends into one of them. The structure of the file is the structure of the
+flow.
+
+<Callout type="note">
+  HTTP status codes are results, not failures. A `404` does not stop a routine. To act on a
+  status, branch on it with an **If** step or check it with an **Assert**. Only a network-level
+  failure, or a reference that cannot resolve, fails a step.
+</Callout>
+
+## Next
+
+<CardGrid>
+  <Card title="Steps" href="/docs/routines/steps">
+    The eight kinds of step and what each one does.
+  </Card>
+  <Card title="Running routines" href="/docs/routines/running-routines">
+    Run the whole flow, a single step, or freeze a result.
+  </Card>
+</CardGrid>

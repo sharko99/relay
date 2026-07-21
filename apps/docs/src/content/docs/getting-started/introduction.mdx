@@ -1,0 +1,64 @@
+---
+title: Introduction
+description: Relay is a keyboard-first API client where every request, routine, and vault is a plain file on disk.
+section: Getting Started
+banner: getting-started-introduction
+order: 1
+---
+
+Relay is an API client for people who live at the keyboard. You send HTTP requests,
+chain them into routines, and keep the values they need in vaults. What sets it apart
+is where all of that lives: on your disk, as plain YAML you can read, edit, and commit.
+
+There is no hidden database of content. The files are the source of truth, so a workspace
+travels over git, syncs through Dropbox, and is safe to edit by hand or hand to an agent.
+
+## Three kinds of files
+
+Everything you create is one of three types, each a single file.
+
+<CardGrid>
+  <Card title="Requests" href="/docs/requests/sending-requests">
+    One HTTP request per `*.relay.yaml` file: method, URL, headers, body, and auth.
+  </Card>
+  <Card title="Routines" href="/docs/routines/introduction">
+    An ordered flow of steps in a `*.routine.yaml` file that chains requests and passes
+    values between them.
+  </Card>
+  <Card title="Vaults" href="/docs/environments-secrets/vaults">
+    Named sets of values in a `*.vault.yaml` file, one column per environment, with
+    secrets kept in the OS keychain.
+  </Card>
+</CardGrid>
+
+Every top-level file carries `schemaVersion: 1`, uses camelCase field names, and has a
+stable `id`. The file name follows the object's visible name, so the folder on disk
+mirrors what you see in the sidebar.
+
+## What you get
+
+- **A fast request editor** with params, headers, body, and auth, plus a response viewer
+  that keeps a history of every send.
+- **Routines** that run requests in order, extract values, branch on results, and pause
+  for a choice or an entry.
+- **The `{{reference}}` grammar**, one way to reuse values across requests, steps, inputs,
+  and environments.
+- **Vaults and secrets**, so the same requests point at development or production by
+  switching the active environment.
+- **A webhook listener** and a **Model Context Protocol** server, both built in.
+
+<Callout type="note">
+  Relay is a desktop app built with Tauri. The core that sends requests and holds secrets
+  is written in Rust; the editor is React. Secrets never leave that Rust core.
+</Callout>
+
+## Where to go next
+
+<CardGrid>
+  <Card title="Install Relay" href="/docs/getting-started/installation">
+    Download the app and open your workspace.
+  </Card>
+  <Card title="Send your first request" href="/docs/getting-started/your-first-request">
+    Type a URL, send it, and read the response.
+  </Card>
+</CardGrid>

@@ -1,0 +1,18 @@
+---
+interface Props {
+  method: string;
+}
+const { method } = Astro.props;
+const color =
+  {
+    GET: 'text-method-get',
+    POST: 'text-method-post',
+    PUT: 'text-method-put',
+    PATCH: 'text-method-patch',
+    DELETE: 'text-method-delete',
+  }[method.toUpperCase()] ?? 'text-muted';
+---
+
+<span class:list={['font-mono text-[0.82em] font-bold tracking-wide', color]}>
+  {method.toUpperCase()}
+</span>

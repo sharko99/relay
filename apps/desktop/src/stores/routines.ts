@@ -8,6 +8,7 @@ import {
 } from '@/features/routines/ops';
 import type { Routine, RoutineConfig, RoutineNode, Step } from '@/ipc';
 import { commands, unwrap } from '@/ipc';
+import { useGuides } from './guides';
 import {
   baseOf,
   childrenOf,
@@ -27,6 +28,7 @@ import { useWorkspace } from './workspace';
 function takeOverForRoutine() {
   useWorkspace.setState({ openRequest: null, openPath: null, selectedPaths: [], anchorPath: null });
   useWebhook.getState().closePanel();
+  useGuides.getState().maybeAutoOpen('routines');
 }
 
 interface RoutinesState {

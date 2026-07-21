@@ -1,0 +1,42 @@
+---
+title: Importing collections
+description: Bring in Postman, OpenAPI, and Bruno collections as workspace files.
+section: Import & Export
+banner: import-export-importing
+order: 1
+---
+
+Relay imports from the formats you likely already have. Each importer reads the source and writes
+normal workspace files: requests, folders, and a vault for the values it finds. Reach them from
+**File → Import** or the command palette.
+
+## Postman
+
+Pick a Postman collection `.json` file. The collection becomes a folder under `requests/`, with
+its folders as directories and its order preserved. Collection variables become a vault, so a
+`{{var}}` in the collection keeps working against a vault key. A request's own auth wins over the
+collection's. Anything Relay cannot map, such as scripts or an unusual auth type, is counted and
+reported rather than dropped silently.
+
+## OpenAPI
+
+Pick an OpenAPI spec, as `.json`, `.yaml`, or `.yml`. The first server URL becomes a `baseUrl`
+vault key. Request bodies are built from the schemas, preferring any examples the spec provides.
+Security schemes become headers that reference secret vault keys, so you fill in the value once.
+As with Postman, unmapped pieces are reported.
+
+## Bruno
+
+Pick a Bruno collection directory. Relay keeps the collection's ordering, and its `environments`
+folder becomes a single vault with one variant per environment file.
+
+## cURL
+
+To bring in a single call, paste a `curl` command into a request's URL field and Relay reads the
+method, headers, and body out of it. There is also a dedicated cURL import for a command you have
+on hand.
+
+<Callout type="note">
+  Every import ends with a short summary: how many requests came in, the vault it created, and any
+  warnings about parts that did not map cleanly.
+</Callout>

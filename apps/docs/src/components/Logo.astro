@@ -1,0 +1,23 @@
+---
+interface Props {
+  class?: string;
+  withWordmark?: boolean;
+}
+const { class: className, withWordmark = true } = Astro.props;
+---
+
+<span class:list={['inline-flex items-center gap-2', className]}>
+  <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+    <defs>
+      <linearGradient id="logo-g" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+        <stop stop-color="var(--grad-1)"></stop>
+        <stop offset="0.55" stop-color="var(--grad-2)"></stop>
+        <stop offset="1" stop-color="var(--grad-3)"></stop>
+      </linearGradient>
+    </defs>
+    <rect x="1" y="1" width="30" height="30" rx="8" fill="url(#logo-g)"></rect>
+    <path d="M11 10.5 16.5 16 11 21.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+    <path d="M17.5 10.5 23 16l-5.5 5.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"></path>
+  </svg>
+  {withWordmark && <span class="text-[15px] font-semibold tracking-tight text-fg">Relay</span>}
+</span>

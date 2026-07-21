@@ -1,0 +1,52 @@
+---
+title: Conditions and assertions
+description: How If and Assert steps evaluate rules against the run context.
+section: Routines
+banner: routines-conditions-and-assertions
+order: 3
+---
+
+**If** and **Assert** steps share the same condition. A condition is a set of rules and a
+combinator that says how many of them must pass.
+
+## Combinators
+
+- **And**. Every rule passes.
+- **Or**. At least one rule passes.
+- **Xor**. Exactly one rule passes.
+
+## Rules
+
+Each rule is a left side, an operator, and a right side.
+
+| Operator | Passes when |
+| --- | --- |
+| `eq`, `ne` | The sides are equal, or not equal. |
+| `gt`, `gte`, `lt`, `lte` | The left side compares as greater or less than the right. |
+| `contains` | The left side contains the right: a substring, an array member, or an object key. |
+| `exists`, `notExists` | The left side is present, or absent. `right` is unused. |
+
+The left and right sides are each read as a literal, a number, `true`, `false`, `null`, or a
+quoted string, or as a path into the run context. So you can compare a response field to a fixed
+value, or two response fields to each other.
+
+```yaml
+condition:
+  combinator: and
+  rules:
+    - left: login.status
+      op: eq
+      right: "200"
+    - left: login.body.role
+      op: eq
+      right: "admin"
+```
+
+`eq` and `ne` compare loosely, treating both sides as numbers when they both look numeric. A
+condition with no rules passes, so an empty **If** runs its `then` branch.
+
+## If versus Assert
+
+**If** chooses a branch and always continues. **Assert** is a test: when its condition fails, the
+step fails and the run stops, unless the routine is set to continue on error. Reach for Assert
+when a value not being right should end the flow, and for If when it should change the path.

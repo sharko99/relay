@@ -1,0 +1,49 @@
+---
+title: OAuth 2.0
+description: Fetch and refresh OAuth 2.0 tokens per environment, stored in the keychain.
+section: Environments & Secrets
+banner: environments-secrets-oauth
+order: 3
+---
+
+A vault can hold OAuth 2.0 provider settings, so Relay fetches an access token for you and keeps
+it fresh. The token fills a vault key, which requests reference like any other value.
+
+## Flows
+
+Relay supports two flows:
+
+- **Authorization code**. Relay opens your system browser to sign in, using PKCE, and catches the
+  redirect on a local loopback address. Use this for user-facing APIs.
+- **Client credentials**. Relay fetches a token directly, with no browser step. Use this for
+  machine-to-machine access.
+
+## Configuration
+
+The OAuth settings live on the vault and hold no secrets:
+
+| Field | Notes |
+| --- | --- |
+| Flow | Authorization code or client credentials. |
+| Authorization URL | Where the browser signs in (authorization code only). |
+| Token URL | Where Relay exchanges for a token. |
+| Client ID | Your app's client identifier. |
+| Scopes | Space-separated scopes to request. |
+| Token key | The vault key the access token fills. Defaults to `token`. |
+| Client secret key | The vault secret holding the client secret, when the provider needs one. |
+| Redirect port | Fix the loopback port when the provider requires an exact redirect. Otherwise a random port is used. |
+
+## Getting and using a token
+
+Each variant has its own token. Press **Get token** to sign in for the active variant; the status
+line shows whether you are signed in and when the token expires. Reference the access token in a
+request with the token key, `{{token}}` by default.
+
+Relay refreshes the token transparently at send time, a minute before it expires. Client
+credentials tokens are acquired silently when needed. Tokens are stored in the keychain per
+variant and never reach your files, the editor, or an export.
+
+<Callout type="note">
+  A token you paste in by hand works too, for a provider Relay does not drive directly. Set the
+  token key as a secret and fill in the value.
+</Callout>
