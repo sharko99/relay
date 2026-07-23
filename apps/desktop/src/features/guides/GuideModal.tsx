@@ -3,8 +3,8 @@ import { cn } from '@/design-system/cn';
 import { OverlayModal } from '@/design-system/OverlayModal';
 import { useI18n } from '@/i18n';
 import { useGuides } from '@/stores/guides';
-import { guideById } from './content';
 import { GuideHero } from './GuideHero';
+import { localizedGuideById } from './localized';
 
 // A paged guide: image on top, then title and body, with a footer of page dots
 // and Back / Next (Done on the last page). Left/Right arrows page. Closing (X,
@@ -14,11 +14,12 @@ import { GuideHero } from './GuideHero';
 
 export function GuideModal() {
   const t = useI18n((s) => s.t);
+  const locale = useI18n((s) => s.locale);
   const activeId = useGuides((s) => s.activeId);
   const dismiss = useGuides((s) => s.dismiss);
   const [page, setPage] = useState(0);
 
-  const guide = activeId ? guideById(activeId) : undefined;
+  const guide = activeId ? localizedGuideById(activeId, locale) : undefined;
 
   // Restart at page one whenever a different guide opens.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on guide change

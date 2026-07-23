@@ -50,6 +50,22 @@ export interface Guide {
   pages: GuidePage[];
 }
 
+/** Translated copy for one guide: structure (ids, page count, image flags)
+ *  stays canonical here; overlays carry only the words. */
+export interface GuideCopy {
+  title: string;
+  summary: string;
+  pages: { title: string; body: string; points?: string[] }[];
+}
+
+/** A locale's guide copy overlay (content.fr.ts / content.de.ts). Keys are
+ *  guide ids; a missing entry falls back to English. The parity test in
+ *  tests/localized.test.ts holds overlays to full coverage. */
+export interface GuideCatalogCopy {
+  categories: Record<GuideCategory, string>;
+  guides: Record<string, GuideCopy>;
+}
+
 /** Ordered category labels + icons for the menu and the browser. */
 export const CATEGORIES: {
   id: GuideCategory;

@@ -184,22 +184,31 @@ OS-standard actions so text fields and AppKit behave correctly.
 ### 13. Localization
 
 `src/i18n` — typed dictionaries; English (`en/`) is the source of truth and
-French (`fr/`) must match it key for key: every fr area module is annotated
-with its `Messages` slice, so a missing, extra, or mis-typed key is a `tsc`
-error. **All user-facing copy goes through the dictionary** — components
-subscribe with `const t = useI18n((s) => s.t)`; code outside React calls
-`tr()` at use time (never captured at module scope). Dynamic strings are
-template functions with typed params; plurals are functions of the count; a
-memo that computes labels lists `t` in its deps. The locale is canonical in
-config.json `language` (machine-local, like network settings):
-`set_app_language` persists it and rebuilds the native menu, whose labels
-live en/fr side by side in `menu.rs` (including the GUIDE_MENU mirror), and
-`main.tsx` resolves the locale before first paint. Deliberately English for
-now: guide content (`features/guides/content.tsx`), the docs site,
-`llms.txt`, and Rust-provided strings (undo labels, engine errors). New UI
-copy means adding the key to the en area module *and* its fr twin in the same
-change; new languages mean a new `Locale` tag, dictionary directory, and
-`menu.rs` column.
+every other locale (`fr/`, `de/`) must match it key for key: each translated
+area module is annotated with its `Messages` slice, so a missing, extra, or
+mis-typed key is a `tsc` error. **All user-facing copy goes through the
+dictionary** — components subscribe with `const t = useI18n((s) => s.t)`;
+code outside React calls `tr()` at use time (never captured at module
+scope). Dynamic strings are template functions with typed params; plurals
+are functions of the count; a memo that computes labels lists `t` in its
+deps. The locale is canonical in config.json `language` (machine-local, like
+network settings): `set_app_language` persists it and rebuilds the native
+menu, whose labels live en/fr/de side by side in `menu.rs` (including the
+GUIDE_MENU mirror), and `main.tsx` resolves the locale before first paint.
+Guide *copy* is localized separately: structure (ids, page counts, bullet
+counts, image flags) is canonical in `features/guides/content.tsx`; words
+live in per-locale overlays (`content.fr.ts`, `content.de.ts`) merged by
+`localized.ts`, with parity enforced by `tests/localized.test.ts` — adding
+or reshaping a guide means updating every overlay in the same change.
+Deliberately English: the docs site, `llms.txt`, Rust-provided strings (undo
+labels, engine errors), and persisted default names (Untitled, New Folder,
+step names — they mirror Rust file-naming/slug logic). French style: vous,
+typographic apostrophes, « » quotes. German style: macOS conventions
+(Sichern, Widerrufen, Einsetzen, Ablage), neutral infinitive UI labels, du
+prose in guides, „…" quotes. No em dashes in any locale. New UI copy means
+adding the key to en *and every* locale twin in the same change; a new
+language means a `Locale` tag, a dictionary directory, a `menu.rs` column,
+and a guide copy overlay.
 
 ## Documentation surfaces
 

@@ -1,0 +1,66 @@
+/** The Settings modal: chrome and tabs. */
+import type { Messages } from '../messages';
+
+export const preferences: Messages['preferences'] = {
+  general: {
+    appearance: 'Erscheinungsbild',
+    theme: 'Design',
+    themeLight: 'Hell',
+    themeDark: 'Dunkel',
+    language: 'Sprache',
+    about: 'Über',
+    version: 'Version',
+    tauri: 'Tauri',
+  },
+  modal: {
+    settings: 'Einstellungen',
+    tabs: {
+      general: 'Allgemein',
+      network: 'Netzwerk',
+      shortcuts: 'Kurzbefehle',
+      help: 'Hilfe',
+    },
+  },
+  network: {
+    proxy: 'Proxy',
+    url: 'URL',
+    bypass: 'Ausnahmen',
+    username: 'Benutzername',
+    password: 'Passwort',
+    optional: 'optional',
+    passwordStored: '•••••• gespeichert',
+    passwordWillClear: 'Wird entfernt',
+    keep: 'Behalten',
+    clear: 'Entfernen',
+    saveProxy: 'Proxy sichern',
+    proxyUrlRequired: 'Proxy-URL erforderlich',
+    proxySaved: 'Proxy gesichert',
+    customDns: 'Eigenes DNS',
+    customDnsDescription:
+      'Direkte Anfragen über einen gewählten Server auflösen. Ein Proxy nutzt sein eigenes DNS.',
+    invalidIp: 'Keine gültige IP-Adresse',
+    clientCerts: 'Client-Zertifikate',
+    clientCertsDescription: 'Hosts, die mTLS erfordern, ein Zertifikat vorlegen.',
+    pemHint: 'PEM mit unverschlüsseltem privatem Schlüssel. Eine .p12 konvertieren:',
+    trustedCa: 'Vertrauenswürdige CA-Zertifikate',
+    trustedCaDescription:
+      'Einer privaten Root-CA vertrauen, z. B. einem TLS-inspizierenden Unternehmens-Proxy.',
+    pemFilter: 'PEM-Zertifikat',
+  },
+  shortcuts: {
+    groupGeneral: 'Allgemein',
+    groupSelection: 'Auswahl',
+    groupRoutines: 'Routinen',
+    commandPalette: 'Befehlspalette',
+    settings: 'Einstellungen',
+    newRequest: 'Neue Anfrage',
+    sendRequest: 'Anfrage senden',
+    stopRequest: 'Anfrage stoppen',
+    reloadFromDisk: 'Von der Festplatte neu laden',
+    undoRedo: 'Widerrufen / Wiederholen',
+    copyPaste: 'Kopieren / Einsetzen',
+    selectResponseBody: 'Antwort-Body auswählen',
+    findReplace: 'Suchen und ersetzen',
+    cancelRun: 'Ausführung abbrechen',
+  },
+};

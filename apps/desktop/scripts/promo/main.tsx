@@ -137,4 +137,8 @@ window.__promo = {
 
 const root = document.getElementById('root');
 // Resolve the mocked locale (?locale=fr) exactly like src/main.tsx does.
-if (root) void useI18n.getState().init().finally(() => createRoot(root).render(<PromoShot />));
+if (root)
+  void useI18n
+    .getState()
+    .init()
+    .finally(() => createRoot(root).render(<PromoShot />));

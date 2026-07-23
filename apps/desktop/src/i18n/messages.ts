@@ -17,4 +17,4 @@ type Widen<T> = T extends (...args: infer A) => string
 
 export type Messages = Widen<typeof en>;
 
-export type Locale = 'en' | 'fr';
+export type Locale = 'en' | 'fr' | 'de';

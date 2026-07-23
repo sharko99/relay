@@ -1,21 +1,25 @@
 import { create } from 'zustand';
 import { commands } from '@/ipc';
+import { de } from './de';
 import { en } from './en';
 import { fr } from './fr';
 import type { Locale, Messages } from './messages';
 
 export type { Locale, Messages } from './messages';
 
-const DICTS: Record<Locale, Messages> = { en, fr };
+const DICTS: Record<Locale, Messages> = { en, fr, de };
 
 /** Selectable languages. Each is named in itself, so the list never localizes. */
 export const LOCALES: ReadonlyArray<{ value: Locale; label: string }> = [
   { value: 'en', label: 'English' },
   { value: 'fr', label: 'Français' },
+  { value: 'de', label: 'Deutsch' },
 ];
 
 function systemLocale(): Locale {
-  return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  const tag = navigator.language.toLowerCase();
+  const match = LOCALES.find((l) => l.value !== 'en' && tag.startsWith(l.value));
+  return match?.value ?? 'en';
 }
 
 interface I18nState {
@@ -36,7 +40,8 @@ export const useI18n = create<I18nState>((set, get) => ({
 
   init: async () => {
     const saved = await commands.appLanguage().catch(() => null);
-    const locale: Locale = saved === 'fr' || saved === 'en' ? saved : systemLocale();
+    const known = LOCALES.find((l) => l.value === saved);
+    const locale: Locale = known ? known.value : systemLocale();
     if (saved !== locale) void commands.setAppLanguage(locale).catch(() => {});
     set({ locale, t: DICTS[locale] });
   },
