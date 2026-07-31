@@ -80,7 +80,7 @@ them, or generate them.
 
 ## Install
 
-Download the latest build from the [releases page](https://github.com/relay-sh/relay/releases).
+Download the latest build from the [releases page](https://github.com/Sharko99/relay/releases).
 On first launch Relay creates a workspace at `~/Relay` with a few starter files. macOS
 may ask you to confirm the first open, since the app comes from outside the App Store.
 

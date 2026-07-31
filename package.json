@@ -9,6 +9,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "bump": "node scripts/bump-version.mjs",
     "dev": "pnpm --filter @relay/desktop dev",
     "build": "pnpm --filter @relay/desktop build",
     "lint": "biome check .",
